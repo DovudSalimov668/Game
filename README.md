@@ -187,11 +187,13 @@ the graphics driver is very old.
 shared/   types, constants, seeded RNG, game data, pure logic (used by both sides)
 server/   Node.js: Express + Socket.IO, authoritative game state
 client/   Browser: Vite + Three.js + HTML/CSS HUD
-docs/     ARCHITECTURE.md, SECURITY.md, devlog/
+docs/     ARCHITECTURE.md, SECURITY.md, DECISIONS.md, devlog/
 ```
 
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for diagrams and the reasoning behind
-each choice, and [`docs/SECURITY.md`](docs/SECURITY.md) for the threat model.
+each choice, [`docs/SECURITY.md`](docs/SECURITY.md) for the threat model, and
+[`docs/DECISIONS.md`](docs/DECISIONS.md) for changes made to the original spec (e.g. crouch
+is on **C**, the collection log on **L**).
 
 ## Devlog
 
