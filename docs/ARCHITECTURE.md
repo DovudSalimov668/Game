@@ -121,7 +121,9 @@ The client never says "I picked up the GPU" or "I hit Ali for 50". It says "I'd 
 up item #12" or "I pressed fire while aiming here". The server checks whether that's possible
 (distance, cooldown, ammo, line of sight...) and then tells everyone what happened.
 
-Phase 0 already follows this rule with the loot cube:
+Phase 0 demonstrated this with a demo "loot cube": clients could only send `cubeTap` (a
+request with no data) and the server rolled the rarity. Phase 1 removed the demo
+(protocol version 2). The connection flow today:
 
 ```mermaid
 sequenceDiagram
@@ -131,20 +133,20 @@ sequenceDiagram
   A->>S: connect (WebSocket)
   A->>S: hello {protocolVersion, deviceLabel}
   Note over S: validate (zod) · version check · server-full check · sanitize label
-  S-->>A: welcome {yourId, cube state}
+  S-->>A: welcome {yourId, protocolVersion, serverStartedAt}
   S-->>A: presence {devices: [A]}
   B->>S: connect + hello
   S-->>B: welcome
   S-->>A: presence {devices: [A, B]}
   S-->>B: presence {devices: [A, B]}
-  A->>S: cubeTap (a request, no data)
-  Note over S: rate-limit check · rollRarity(serverRng)
-  S-->>A: cubeState {tier: 4, rolledBy: "Edge on Windows"}
-  S-->>B: cubeState {tier: 4, rolledBy: "Edge on Windows"}
+  loop every 2 s
+    A->>S: pingCheck(clientTime, ack)
+    S-->>A: ack(serverTime)
+  end
 ```
 
-Even if a player edits the client code in DevTools, all they can do is send `cubeTap` faster.
-The server's rate limiter ignores the extras and the server still picks the result.
+In Phase 2 the client starts sending movement **input** (keys + view angle, never
+positions) and the server answers with **snapshots** of where everyone really is.
 
 ## 5. Randomness
 
@@ -153,11 +155,118 @@ The server's rate limiter ignores the extras and the server still picks the resu
 - **Pure functions take the RNG as a parameter** (`rollRarity(rng)`, later `fuse(parts, rng)`).
   Tests pass a fixed seed and assert exact results.
 - **The server picks seeds from `crypto.randomBytes`**, so players can't predict them.
-- The mall layout (Phase 1) does the opposite on purpose: the server sends one seed and
-  every client builds the identical mall from it, so megabytes of geometry never cross the
-  network.
+- The mall layout (Phase 1) does the opposite on purpose: one seed goes to every client and
+  each builds the identical mall from it, so megabytes of geometry never cross the network.
+  (In Phase 1 the seed comes from the URL, `?seed=`; from Phase 2 the server picks it.)
+- **Separate streams for separate jobs.** The layout uses `mulberry32(seed)`; purely visual
+  decoration (which products sit on which shelf, which lights flicker) uses
+  `mulberry32(seed ^ constant)`. Adding a decoration can then never shift the layout's
+  random sequence and move a wall.
 
-## 6. Tick model (from Phase 2)
+## 6. The mall generator (Phase 1)
+
+`generateMall(seed)` in `shared/src/mallgen/` is a pure function that returns plain data, a
+`MallLayout`. The client draws it; in Phase 2 the server will load the same data for
+collisions. Neither side ever sends geometry over the network.
+
+```
+ Top view of one floor (X →, Z ↓), 140 m × 54 m. Floor 1 is the same with the atrium cut out.
+
+ z=-27 ┌────────┬──────┬────────┬──────┬─────┬────────┬──────┬────────┐
+       │ store  │store │ store  │ shut │store│ store  │store │ store  │  south row
+ z=-9  ├──door──┴─door─┴──door──┴──────┴door─┴──door──┴─door─┴──door──┤  (glass + doors)
+       │ EXIT  kiosk  planter  bench  ┌─────atrium─────┐  bench  kiosk  EXIT
+       │                              │ ⇗⇗  fountain ⇖⇖│              │  corridor
+       │                              └─escalators─────┘              │
+ z=+9  ├──door──┬─door─┬──────┬──door─┬─door─┬──door──┬──────┬──door──┤
+       │ store  │store │ shut │ store │store │ store  │ shut │ store  │  north row
+ z=+27 └────────┴──────┴──────┴───────┴──────┴────────┴──────┴────────┘
+      x=-70                           x=0                             x=+70
+```
+
+Steps, all consuming one seeded RNG in a fixed order:
+
+1. **Shell:** floor slabs (the atrium is cut out of every slab above the ground floor with
+   `subtractRects`), exterior walls, roof and skylight.
+2. **Store rows:** each row is cut into stores of random width (12–20 m). Each store gets a
+   zone (weighted, never the same as its neighbor), a unique fictional brand name, and a
+   20% chance to be closed (roll-down shutter). Open stores get a doorway, glass, a sign
+   and fixtures in the zone's style (shelves, display tables, appliances, workbenches,
+   arcade cabinets).
+3. **Atrium:** glass railings around the void on floor 1, and two pairs of 30° escalators
+   that stand inside the void and arrive at its edges.
+4. **Props, lights, exits, spawn points.**
+
+The output has two halves: **collision** (`colliders`: ~770 boxes, `ramps`: 4 escalator
+slopes) for movement, and **visuals** (pieces, stores, fixtures, props, lights) for the
+renderer.
+
+Tests (`generateMall.test.ts`) check invariants on several seeds: the same seed gives the
+same mall, every store name is unique, rows fill wall to wall, fixtures stay inside their
+store, every spawn point is free with ground below it, a simulated player can **walk into
+every open store**, **ride every escalator up and walk it down**, can't walk off the gallery
+into the void, and stays inside the outer walls.
+
+## 7. Movement and collision (Phase 1, shared)
+
+`stepMovement(state, input, dt, world)` in `shared/src/logic/movement.ts` is a **pure
+function**: same arguments, same result, no clock, no randomness. That's what makes the
+Phase 2 netcode possible: the client predicts with it and the server confirms with it.
+
+- **Player shape:** an axis-aligned box (0.6 × 1.75 m, 1.2 m crouched), not a capsule.
+  The mall is made of axis-aligned boxes, and box-vs-box tests are exact and cheap.
+- **Collision:** the move is applied one axis at a time (Y, then X, then Z), and each axis
+  is **clipped** to stop exactly at the first box in the way. Clipping (instead of "move,
+  then check") means even a very fast player can't tunnel through a thin wall, and moving
+  axes separately is what makes you slide along walls.
+- **Step-up:** blocked while walking? Try again lifted by 0.45 m and drop back down. If that
+  gets further, it was a low ledge (curb, escalator plate).
+- **Ramps:** escalators are sloped surfaces, not boxes. While on the ground the player snaps
+  to the ramp's height under them (up or down), so walking down doesn't bounce.
+- **Frame-rate independence:** a frame is split into substeps of at most 1/60 s, and
+  velocity approaches its target exponentially (`v = target + (v − target)·e^(−k·dt)`),
+  which is exact for any step length. Tests check that 30 FPS and 144 FPS end within 5 cm.
+- **Spatial grid:** `CollisionWorld` files every box into 4 × 4 m cells, so each step only
+  tests the handful of boxes near the player, not all 770.
+
+## 8. Rendering (Phase 1, client)
+
+```mermaid
+flowchart LR
+  L["MallLayout<br/>(plain data)"] --> S["buildStructure<br/>floors · walls · storefronts<br/>lights · signs"]
+  L --> F["buildFixtures<br/>shelves · tables · products"]
+  L --> A["buildAtrium<br/>escalators · props · sky"]
+  S & F & A --> MB["MeshBuilder buckets<br/>(material, floor, chunk)"]
+  F --> I["Instanced products<br/>& screens"]
+  S & A --> T["Textured planes<br/>(signs, boards)"]
+  MB & I & T --> Scene["Three.js scene<br/>~100 draw calls"]
+```
+
+- **Batching.** Draw calls, not triangles, are what slows laptop GPUs first. Every static box
+  is written as triangles into a bucket keyed by (material, floor, 35 m chunk) and each
+  bucket becomes one mesh. Colors are vertex colors, so one material serves hundreds of
+  objects. Result: about 100 draw calls and 120k triangles for the whole mall.
+- **Instancing.** Thousands of shelf products are one box geometry drawn many times in one
+  call, each copy with its own position, size and color.
+- **Faked lighting.** Only two real lights (hemisphere + a "moonlight" directional). The
+  ceiling panels are unlit bright boxes, and soft additive glow decals on the floor fake the
+  light pools under them and the colored spill of neon signs. No shadow maps.
+- **Fog** fades the far end of the 140 m corridors into the night color. Additive glows get
+  a small shader patch so they fade to nothing instead of to the fog color.
+- **Floor culling.** Each floor is its own group; floors more than one level away from the
+  player are hidden (matters from Phase 8, when the mall gets 4 floors).
+- **Procedural textures.** Floor tiles, ceiling tiles, shutters, neon signs, the night sky
+  and the directory board are drawn on `<canvas>` at startup. No image files, nothing to
+  download.
+
+Frame loop (`client/src/game/Game.ts`), once per screen refresh:
+
+```
+read mouse + keys → stepMovement (shared) → camera (eye height, head bob, sprint FOV)
+→ hide far floors → flicker lights → render → HUD (stamina, location) → F3 overlay (4×/s)
+```
+
+## 9. Tick model (from Phase 2)
 
 | Loop                      | Rate  | Where                   |
 | ------------------------- | ----- | ----------------------- |
@@ -166,9 +275,10 @@ The server's rate limiter ignores the extras and the server still picks the resu
 | Client → server input     | 30 Hz | batched from frames     |
 | Client rendering          | 60 Hz | `requestAnimationFrame` |
 
-These numbers already live in `shared/src/constants.ts`. Phase 0 has no game loop yet.
+These numbers already live in `shared/src/constants.ts`. Until Phase 2 the client runs its
+own movement every rendered frame; the server has no game loop yet.
 
-## 7. Folder map (Phase 0)
+## 10. Folder map (Phase 1)
 
 ```
 overclock-mall/
@@ -182,13 +292,23 @@ overclock-mall/
 │   ├── rng.ts              seeded RNG + helpers (pick, weightedPick, ...)
 │   ├── rarity.ts           the 5 rarity tiers + rollRarity()
 │   ├── text.ts             sanitizeDisplayText() for names/chat/labels
-│   └── types/messages.ts   every Socket.IO event and payload type
+│   ├── types/messages.ts   every Socket.IO event and payload type
+│   ├── logic/
+│   │   ├── collision.ts    Box, Ramp, CollisionWorld (spatial grid)
+│   │   └── movement.ts     stepMovement(): walk, sprint, jump, crouch, steps, ramps
+│   └── mallgen/
+│       ├── config.ts       mall dimensions (floors, corridor, atrium, escalators)
+│       ├── zones.ts        the 8 store zones, colors, fictional brands
+│       ├── rects.ts        2D rectangles + subtractRects (cut the atrium out of slabs)
+│       ├── generateMall.ts the seeded generator
+│       ├── types.ts        MallLayout and its parts
+│       └── query.ts        storeAt(): which store is this point in?
 ├── server/
 │   ├── build.mjs           esbuild production bundle
 │   └── src/
 │       ├── index.ts        CLI entry: reads PORT, starts server, prints banner
 │       ├── app.ts          Express + Socket.IO + static files + security headers
-│       ├── hub.ts          connection handling: hello, presence, cube, ping, packet guard
+│       ├── hub.ts          connection handling: hello, presence, ping, packet guard
 │       ├── validation.ts   zod schemas + small validators
 │       ├── rateLimit.ts    token bucket
 │       ├── lan.ts          finds the right LAN IP (skips WSL/VPN adapters)
@@ -197,14 +317,21 @@ overclock-mall/
     ├── index.html          canvas + HUD root
     ├── vite.config.ts      dev server on LAN, Socket.IO proxy
     └── src/
-        ├── main.ts         wires scene + HUD + connection
+        ├── main.ts             wires game + UI + connection
+        ├── game/Game.ts        renderer, scene, frame loop, F3 data
+        ├── player/
+        │   ├── input.ts        keyboard + mouse, Pointer Lock
+        │   ├── inputMapping.ts keys → MoveInput (pure, tested)
+        │   └── PlayerController.ts  movement state + first-person camera
+        ├── render/
+        │   ├── lighting.ts     hemisphere + moonlight, fog
+        │   └── mall/           MallView + build steps, MeshBuilder, materials, textures
+        ├── ui/                 start screen, HUD, F3 overlay (textContent only)
         ├── net/connection.ts   typed Socket.IO client, hello, ping
-        ├── render/CubeScene.ts Three.js scene (cube, beam, pedestal)
-        ├── ui/statusPanel.ts   HUD panel (textContent only)
-        └── util/deviceLabel.ts "Edge on Windows" from the user agent
+        └── util/               device label, ?seed= parsing
 ```
 
-## 8. Tooling choices
+## 11. Tooling choices
 
 | Tool                  | Why                                                                                    | Alternatives considered                                                                                                                                      |
 | --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |

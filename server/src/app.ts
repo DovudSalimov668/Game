@@ -16,7 +16,6 @@ import {
   GAME_TITLE,
   MAX_MESSAGE_BYTES,
   PROTOCOL_VERSION,
-  type Rng,
 } from '@overclock/shared';
 import express, { type ErrorRequestHandler, type Response } from 'express';
 import { Server } from 'socket.io';
@@ -30,7 +29,6 @@ export interface GameServerOptions {
   clientDistDir: string;
   /** In dev mode Vite serves the client, so this server only shows a pointer page at "/". */
   devMode: boolean;
-  rng: Rng;
   log: Logger;
   helloTimeoutMs?: number;
 }
@@ -139,7 +137,6 @@ export async function startGameServer(options: GameServerOptions): Promise<Runni
   });
 
   const hub = new Hub(io, {
-    rng: options.rng,
     log: options.log,
     ...(options.helloTimeoutMs !== undefined && { helloTimeoutMs: options.helloTimeoutMs }),
   });

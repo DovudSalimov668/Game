@@ -1,14 +1,15 @@
 /*
- * HUD styling. The style the spec asks for: dark translucent panels, neon accents and a
- * monospace "tech" font for numbers. System fonts only, so nothing is downloaded from the
- * internet (the game must work on a LAN with no internet access).
+ * HUD styling: dark translucent panels, neon accents and a monospace "tech" font for
+ * numbers. System fonts only, so nothing is downloaded from the internet (the game must
+ * work on a LAN with no internet access).
  */
 :root {
-  --panel-bg: rgba(10, 14, 26, 0.78);
+  --panel-bg: rgba(10, 14, 26, 0.82);
   --panel-border: rgba(79, 209, 255, 0.35);
   --text: #e6ecff;
   --text-dim: #8b95b5;
   --accent: #4fd1ff;
+  --accent-2: #ff3ad0;
   --ok: #3ecf6e;
   --warn: #ffb347;
   --bad: #ff5a6e;
@@ -25,9 +26,13 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #070a12;
+  background: #0e1124;
   color: var(--text);
   font-family: var(--sans);
+}
+
+[hidden] {
+  display: none !important;
 }
 
 #game-canvas {
@@ -44,172 +49,266 @@ body {
   inset: 0;
   /* Clicks pass through the HUD to the canvas, except on elements that opt back in. */
   pointer-events: none;
+  user-select: none;
 }
 
-.panel {
+/* ------------------------------------------------------------------ start screen */
+
+.overlay {
   position: absolute;
-  top: 16px;
-  left: 16px;
-  width: min(380px, calc(100vw - 32px));
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(ellipse at center, rgba(14, 17, 36, 0.45), rgba(5, 7, 15, 0.85));
+  pointer-events: auto;
+}
+
+.overlay-card {
+  width: min(460px, 100%);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
-  padding: 14px 16px;
+  padding: 24px 28px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 10px;
+  border-radius: 14px;
   box-shadow:
-    0 0 24px rgba(79, 209, 255, 0.12),
+    0 0 40px rgba(79, 209, 255, 0.15),
     inset 0 0 0 1px rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(6px);
-  pointer-events: auto;
-  font-size: 14px;
-  line-height: 1.45;
+  backdrop-filter: blur(8px);
+  text-align: center;
 }
 
-.panel h1 {
+.overlay-title {
   margin: 0;
-  font-size: 18px;
-  letter-spacing: 0.12em;
+  font-size: 30px;
+  letter-spacing: 0.14em;
   color: var(--accent);
-  text-shadow: 0 0 10px rgba(79, 209, 255, 0.6);
+  text-shadow:
+    0 0 12px rgba(79, 209, 255, 0.7),
+    0 0 28px rgba(255, 58, 208, 0.35);
 }
 
-.panel .subtitle {
-  margin: 2px 0 12px;
+.overlay-subtitle {
+  margin: 4px 0 18px;
   color: var(--text-dim);
   font-size: 12px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
 }
 
-.rows {
+.play-button {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(79, 209, 255, 0.25), rgba(79, 209, 255, 0.08));
+  color: var(--text);
+  font: 700 18px var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(79, 209, 255, 0.25);
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.15s ease;
+}
+
+.play-button:hover:not(:disabled) {
+  box-shadow: 0 0 28px rgba(79, 209, 255, 0.55);
+}
+
+.play-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.play-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.overlay-message {
+  margin: 10px 0 0;
+  color: var(--warn);
+  font-size: 13px;
+}
+
+.controls {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  margin: 0;
+  gap: 6px 14px;
+  margin: 20px 0 0;
+  text-align: left;
+  font-size: 14px;
 }
 
-.rows dt {
+.controls dt {
+  justify-self: end;
+  padding: 1px 8px;
+  border: 1px solid rgba(139, 149, 181, 0.4);
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.controls dd {
+  margin: 0;
+  color: var(--text);
+}
+
+.overlay-seed,
+.overlay-net {
+  margin: 14px 0 0;
   color: var(--text-dim);
-}
-
-.rows dd {
-  margin: 0;
+  font-size: 12px;
   font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 
-.status-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 6px;
-  border-radius: 50%;
-  vertical-align: middle;
-  background: var(--text-dim);
-}
-
-.status-dot.ok {
-  background: var(--ok);
-  box-shadow: 0 0 8px var(--ok);
-}
-
-.status-dot.warn {
-  background: var(--warn);
-  box-shadow: 0 0 8px var(--warn);
-}
-
-.status-dot.bad {
-  background: var(--bad);
-  box-shadow: 0 0 8px var(--bad);
-}
-
-.section-title {
-  margin: 14px 0 6px;
-  font-size: 12px;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.device-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-family: var(--mono);
-  font-size: 13px;
-}
-
-.device-list li {
-  padding: 3px 0;
-  border-bottom: 1px dashed rgba(139, 149, 181, 0.2);
-}
-
-.device-list li:last-child {
-  border-bottom: none;
-}
-
-.device-list .you {
-  color: var(--accent);
-}
-
-.device-list .muted {
-  color: var(--text-dim);
-}
-
-.cube-line {
-  font-family: var(--mono);
-}
-
-.rarity-name {
-  font-weight: 700;
-}
-
-.hint {
-  margin: 12px 0 0;
-  color: var(--text-dim);
-  font-size: 12px;
+.overlay-net {
+  margin-top: 6px;
 }
 
 .error {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 8px 10px;
   border-radius: 6px;
   background: rgba(255, 90, 110, 0.15);
   border: 1px solid rgba(255, 90, 110, 0.5);
   color: #ffd0d6;
+  font-size: 13px;
+  text-align: left;
 }
 
-.error[hidden] {
-  display: none;
+/* ------------------------------------------------------------------ in-game HUD */
+
+.hud {
+  position: absolute;
+  inset: 0;
 }
 
-.roll-toast {
+.crosshair {
   position: absolute;
   left: 50%;
-  bottom: 12%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+}
+
+.crosshair::before,
+.crosshair::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+}
+
+.crosshair::before {
+  left: 8px;
+  top: 2px;
+  width: 2px;
+  height: 14px;
+}
+
+.crosshair::after {
+  left: 2px;
+  top: 8px;
+  width: 14px;
+  height: 2px;
+}
+
+.stamina {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  width: 220px;
+  height: 6px;
   transform: translateX(-50%);
-  padding: 10px 22px;
-  border-radius: 999px;
-  background: var(--panel-bg);
-  border: 2px solid currentColor;
-  font-family: var(--mono);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-shadow: 0 0 12px currentColor;
+  border-radius: 3px;
+  background: rgba(10, 14, 26, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  transition: opacity 0.4s ease;
+}
+
+.stamina.full {
   opacity: 0;
-  transition: opacity 0.25s ease;
 }
 
-.roll-toast.visible {
-  opacity: 1;
+.stamina-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #7dffb0);
+  box-shadow: 0 0 8px var(--accent);
 }
 
-/* Smaller laptop screens (1366×768): tighter panel. */
+.stamina.exhausted .stamina-fill {
+  background: var(--bad);
+  box-shadow: 0 0 8px var(--bad);
+}
+
+.location {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(10, 14, 26, 0.55);
+  border: 1px solid rgba(79, 209, 255, 0.25);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.location.changed {
+  animation: location-in 0.5s ease;
+}
+
+@keyframes location-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+
+.hud-hint {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  color: rgba(230, 236, 255, 0.45);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ F3 debug */
+
+.debug {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  max-width: calc(100vw - 24px);
+  background: rgba(0, 0, 0, 0.6);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  color: #e9f6ff;
+  font: 12px/1.5 var(--mono);
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* Smaller laptop screens (1366×768): tighter start screen. */
 @media (max-height: 800px) {
-  .panel {
-    padding: 10px 12px;
-    font-size: 13px;
+  .overlay-card {
+    padding: 16px 20px;
+  }
+
+  .controls {
+    margin-top: 14px;
+    gap: 4px 12px;
   }
 }

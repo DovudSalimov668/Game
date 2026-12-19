@@ -1,9 +1,8 @@
 /**
- * Hub: everything that happens over Socket.IO in Phase 0.
+ * Hub: everything that happens over Socket.IO so far (Phases 0–1).
  *
  * - accepts or rejects each device's `hello` (version check, server-full check, validation)
  * - keeps the list of connected devices ("presence") and broadcasts it on every change
- * - owns the demo cube: clients may only ASK for a roll; the server rolls and tells everyone
  * - answers ping checks so the client can show its round-trip time
  * - guards every incoming packet: unknown events, events before hello, and floods are dropped
  *
@@ -16,12 +15,9 @@ import {
   MAX_DEVICE_LABEL_LENGTH,
   MAX_PLAYERS,
   PROTOCOL_VERSION,
-  rollRarity,
   sanitizeDisplayText,
   type ClientToServerEvents,
-  type CubeState,
   type PresenceEntry,
-  type Rng,
   type ServerErrorCode,
   type ServerToClientEvents,
 } from '@overclock/shared';
@@ -35,7 +31,6 @@ type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 export type Logger = (line: string) => void;
 
 export interface HubOptions {
-  rng: Rng;
   log: Logger;
   /** Overridable so tests don't wait 10 seconds. */
   helloTimeoutMs?: number;
@@ -55,13 +50,8 @@ const PACKET_REFILL_PER_SECOND = 60;
 /** A client whose packets are refused this many times in a row is clearly flooding. */
 const FLOOD_DISCONNECT_STRIKES = 200;
 
-/** Cube rolls: a fast clicker gets a few, a script doesn't get thousands. */
-const CUBE_BUCKET_CAPACITY = 5;
-const CUBE_REFILL_PER_SECOND = 3;
-
 export class Hub {
   private readonly devices = new Map<string, PresenceEntry>();
-  private cube: CubeState;
   private readonly helloTimeoutMs: number;
   /** When this server started. Lets a client tell a server restart from a plain reconnect. */
   private readonly startedAt = Date.now();
@@ -71,7 +61,6 @@ export class Hub {
     private readonly options: HubOptions,
   ) {
     this.helloTimeoutMs = options.helloTimeoutMs ?? HELLO_TIMEOUT_MS;
-    this.cube = { tier: rollRarity(options.rng), rolledBy: null, rollCount: 0 };
     io.on('connection', (socket) => this.handleConnection(socket));
   }
 
@@ -84,7 +73,6 @@ export class Hub {
     let label: string | null = null;
     let floodStrikes = 0;
     const packetBucket = new TokenBucket(PACKET_BUCKET_CAPACITY, PACKET_REFILL_PER_SECOND);
-    const cubeBucket = new TokenBucket(CUBE_BUCKET_CAPACITY, CUBE_REFILL_PER_SECOND);
 
     // Socket middleware runs for EVERY incoming packet before any `socket.on` handler.
     // Calling next(err) drops the packet; the handler never sees it.
@@ -156,7 +144,6 @@ export class Hub {
         yourId: socket.id,
         protocolVersion: PROTOCOL_VERSION,
         serverStartedAt: this.startedAt,
-        cube: this.cube,
       });
       this.broadcastPresence();
       this.options.log(`[join] ${label} (${socket.id}). ${this.devices.size} online`);
@@ -165,17 +152,6 @@ export class Hub {
     socket.on('pingCheck', (clientTime: unknown, ack: unknown) => {
       if (!isFiniteNumber(clientTime) || !isAckCallback(ack)) return;
       (ack as (serverTime: number) => void)(Date.now());
-    });
-
-    socket.on('cubeTap', () => {
-      if (label === null || !cubeBucket.tryTake()) return;
-      // The server alone rolls, using the shared pure function and its own RNG.
-      this.cube = {
-        tier: rollRarity(this.options.rng),
-        rolledBy: label,
-        rollCount: this.cube.rollCount + 1,
-      };
-      this.io.to(ROOM_DEVICES).emit('cubeState', this.cube);
     });
 
     socket.on('disconnect', (reason) => {

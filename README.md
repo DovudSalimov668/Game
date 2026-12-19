@@ -5,10 +5,11 @@ browser. One laptop hosts, everyone on the same Wi-Fi opens a URL, and nobody in
 anything. You scavenge electronic parts in a gigantic after-hours megamall, fuse them into
 random, unique gadgets and weapons, and fight rogue mall robots and each other.
 
-> **Status: Phase 0 (setup and architecture).** The full pipeline works: monorepo,
-> TypeScript, Vite + Three.js client, Node + Socket.IO server, tests, lint, and LAN hosting
-> with QR code. The game itself starts in Phase 1. The full design is in
-> [`GAME_PROMPT.md`](GAME_PROMPT.md).
+> **Status: Phase 1 (movement + first mall).** Walk, sprint, jump and crouch through a
+> seeded, procedurally generated two-floor mall at night: atrium with escalators,
+> roughly 30–40 neon-lit stores in 8 zones, kiosks, a fountain and an F3 debug overlay. Multiplayer
+> movement arrives in Phase 2; for now every connected device shows up in the online count.
+> The full design is in [`GAME_PROMPT.md`](GAME_PROMPT.md).
 
 ## Requirements
 
@@ -51,6 +52,23 @@ The console prints something like:
 
 Open the **Players join at** URL on every laptop (the host can use `http://localhost:3000`).
 Other laptops can only connect after the one-time firewall setup below.
+
+## Controls
+
+Click **Click to play** to capture the mouse (Pointer Lock). **Esc** gives it back.
+
+| Key      | Action                                    |
+| -------- | ----------------------------------------- |
+| W A S D  | Move (arrow keys work too)                |
+| Mouse    | Look around                               |
+| Shift    | Sprint (uses stamina; the bar shows up)   |
+| Space    | Jump                                      |
+| C (hold) | Crouch                                    |
+| F3       | Debug overlay (FPS, position, draw calls) |
+| Esc      | Release the mouse                         |
+
+**Different mall:** add `?seed=` to the address, e.g. `http://localhost:3000/?seed=pizza-night`.
+The same seed gives the same mall on every laptop. The default seed is `overclock`.
 
 ## Scripts
 

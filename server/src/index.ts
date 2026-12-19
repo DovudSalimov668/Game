@@ -4,9 +4,8 @@
  *   npm run dev   → `tsx watch src/index.ts --dev`  (Vite serves the client on 5173)
  *   npm run host  → `node dist/index.js`            (this server serves client/dist on 3000)
  */
-import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_PORT, mulberry32 } from '@overclock/shared';
+import { DEFAULT_PORT } from '@overclock/shared';
 import { startGameServer } from './app';
 import { printBanner } from './banner';
 import { listLanAddresses } from './lan';
@@ -25,15 +24,10 @@ function timestamp(): string {
 async function main(): Promise<void> {
   const port = parsePort(process.env.PORT, DEFAULT_PORT);
 
-  // Server randomness: the seed comes from the OS's cryptographic RNG, so clients can't
-  // guess it. Game logic then uses the fast seeded mulberry32 generator from @overclock/shared.
-  const rng = mulberry32(randomBytes(4).readUInt32LE(0));
-
   const server = await startGameServer({
     port,
     clientDistDir,
     devMode,
-    rng,
     log: (line) => console.log(`${timestamp()} ${line}`),
   });
 

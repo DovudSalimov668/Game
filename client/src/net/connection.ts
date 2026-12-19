@@ -1,14 +1,16 @@
 /**
  * The client's Socket.IO connection.
  *
- * The client never decides game outcomes: it sends requests (hello, "roll the cube") and
- * renders whatever the server answers. Even if someone edits this file in DevTools, they
- * can only send requests, which the server validates and rate-limits.
+ * The client never decides game outcomes: it sends requests and renders whatever the server
+ * answers. Even if someone edits this file in DevTools, they can only send requests, which
+ * the server validates and rate-limits.
+ *
+ * In Phase 1 the connection only reports presence and ping (shown in the F3 overlay and on
+ * the start screen). Phase 2 adds joining a game, sending input and receiving snapshots.
  */
 import {
   PROTOCOL_VERSION,
   type ClientToServerEvents,
-  type CubeState,
   type PresencePayload,
   type ServerErrorPayload,
   type ServerToClientEvents,
@@ -29,7 +31,6 @@ export interface ConnectionListener {
   onStatus(status: ConnectionStatus, transport: string | null): void;
   onWelcome(payload: WelcomePayload): void;
   onPresence(payload: PresencePayload): void;
-  onCubeState(state: CubeState): void;
   onPing(roundTripMs: number): void;
   onServerError(payload: ServerErrorPayload): void;
 }
@@ -77,7 +78,6 @@ export class Connection {
 
     this.socket.on('welcome', (payload) => listener.onWelcome(payload));
     this.socket.on('presence', (payload) => listener.onPresence(payload));
-    this.socket.on('cubeState', (state) => listener.onCubeState(state));
     this.socket.on('serverError', (payload) => listener.onServerError(payload));
   }
 
@@ -85,11 +85,9 @@ export class Connection {
     return this.socket.id;
   }
 
-  /** Asks the server to roll the cube. The result arrives later as a `cubeState` event. */
-  requestCubeRoll(): void {
-    if (this.socket.connected) {
-      this.socket.emit('cubeTap');
-    }
+  /** "websocket" or "polling" while connected. */
+  get transport(): string | null {
+    return this.socket.connected ? this.transportName() : null;
   }
 
   private transportName(): string | null {

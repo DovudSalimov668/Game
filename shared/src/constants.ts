@@ -8,8 +8,9 @@ export const GAME_TITLE = 'OVERCLOCK MALL';
 /**
  * Bump this whenever a network message changes shape. A browser tab that still runs an old
  * build then gets a clear "please refresh" error instead of strange bugs.
+ * History: 1 = Phase 0 (demo cube), 2 = Phase 1 (cube removed).
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Port of the game server (also serves the built client in `npm run host`). */
 export const DEFAULT_PORT = 3000;

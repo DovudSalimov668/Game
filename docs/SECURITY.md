@@ -16,13 +16,15 @@ and, just as important, what it doesn't. It grows with each phase.
 | An attacker on the internet                                   | **No**: the firewall rule only allows **Private** networks; never port-forward 3000 |
 | Network sniffing on the Wi-Fi                                 | **No**: traffic is plain HTTP/WebSocket (no TLS) because it never leaves the LAN    |
 
-## Defenses in place (Phase 0)
+## Defenses in place (Phases 0–1)
 
 ### 1. Server authority
 
-The server owns all state and makes all random rolls. The client sends **requests**
-(`hello`, `cubeTap`), never results. Faking a better result is impossible because the client
-never produces results in the first place.
+The server owns all state and makes all random rolls. The client sends **requests**, never
+results. Phase 0 showed this with a demo "loot cube" (the client could only ask for a roll);
+Phase 1 removed the demo, and the protocol is now `hello` + `pingCheck` until Phase 2 adds
+movement input. Faking a better result is impossible because the client never produces
+results in the first place.
 _Prevents:_ "I rolled Quantum" lies and, from later phases, fake pickups, damage and
 teleports.
 
@@ -47,8 +49,11 @@ Socket.IO middleware (`socket.use`) inspects each packet before any handler runs
 
 ### 4. Rate limiting (`server/src/rateLimit.ts`)
 
-Token buckets per socket: 60 packets/s overall (burst 120), plus 3 cube rolls/s (burst 5).
-A client that keeps hitting the limit 200 times in a row is disconnected.
+A token bucket per socket: 60 packets/s overall (burst 120). Later phases add tighter
+per-action buckets (Phase 0's demo cube had 3 rolls/s). A client that keeps hitting the
+limit 200 times in a row is disconnected. The integration tests check both: a burst of 180
+pings gets about 120 answers and no kick; a flood of 1000 gets `RATE_LIMITED` and a
+disconnect.
 _Prevents:_ one client hogging the server's CPU or spamming everyone's screen.
 
 ### 5. Message size cap
@@ -84,6 +89,22 @@ _Prevents:_ memory and CPU exhaustion from huge payloads.
 Files are served by `express.static`, which already handles path traversal
 (`/../../etc/passwd`) safely, so there's no hand-written file serving code to get wrong.
 
+### 9. Phase 1 additions
+
+- **Movement refuses nonsense input.** `stepMovement()` (shared) clamps the move axes to
+  [-1, 1], turns NaN/Infinity into 0 and simulates at most 0.25 s per call. It runs on the
+  client today; in Phase 2 the server runs the same function on received input, so a modded
+  client can't send `moveZ: 1000` to run 1000× faster or a huge `dt` to teleport. Tests
+  cover both.
+- **The `?seed=` URL parameter is user input** and goes through `sanitizeDisplayText()`
+  (max 32 characters) before it's displayed. All UI is still `textContent` only.
+- **Dev-only console hook.** In `npm run dev`, `overclock.teleport(x, y, z)` is available
+  in the browser console for testing. It sits behind `import.meta.env.DEV`, so Vite removes
+  it from the production build (verified: the string is absent from `client/dist`). Once
+  the server owns positions (Phase 2), teleporting locally would only move your own camera
+  until the next correction anyway.
+- **The GPU name** shown in the F3 overlay is read locally and never sent anywhere.
+
 ## Known limitations (what this design does NOT prevent)
 
 - **No authentication.** Anyone on the LAN who knows the URL can join while the server runs.
@@ -101,7 +122,9 @@ Files are served by `express.static`, which already handles path traversal
 
 ## Planned (later phases)
 
-- Phase 2: movement validation (max speed, no teleports), name sanitizing (16 chars), chat
-  rate limits, host-only admin commands (the host is whoever connects from localhost).
+- Phase 2: the server simulates movement itself with the shared `stepMovement()` (max
+  speed and collisions enforced by construction, no teleports), name sanitizing
+  (16 chars), chat rate limits, host-only admin commands (the host is whoever connects from
+  localhost).
 - Phase 3+: pickup range and cooldown checks, inventory changes only on the server.
 - Phase 4: fusion RNG seeded per fusion from `crypto`, so results can't be predicted or rerolled.

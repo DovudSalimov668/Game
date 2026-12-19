@@ -1,7 +1,7 @@
 /**
  * Integration test: starts the REAL server on a random port and connects REAL Socket.IO
- * clients, exactly like browsers would. This proves the whole Phase 0 pipeline
- * (hello → welcome → presence → cube roll broadcast) without opening a browser.
+ * clients, exactly like browsers would. This proves the connection pipeline
+ * (hello → welcome → presence → ping) and its security guards without opening a browser.
  */
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,6 @@ import path from 'node:path';
 import {
   MAX_PLAYERS,
   PROTOCOL_VERSION,
-  mulberry32,
   type ClientToServerEvents,
   type ServerToClientEvents,
 } from '@overclock/shared';
@@ -36,7 +35,6 @@ beforeAll(async () => {
     port: 0,
     clientDistDir: distDir,
     devMode: false,
-    rng: mulberry32(42),
     log: (line) => logLines.push(line),
     helloTimeoutMs: 300,
   });
@@ -96,6 +94,17 @@ function waitForDisconnect(socket: ClientSocket): Promise<string> {
   return new Promise((resolve) => socket.once('disconnect', (reason) => resolve(reason)));
 }
 
+/** Sends a ping check and resolves with the server time, or null if no answer comes in time. */
+function pingOnce(socket: ClientSocket, timeoutMs = 300): Promise<number | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    socket.emit('pingCheck', Date.now(), (serverTime) => {
+      clearTimeout(timer);
+      resolve(serverTime);
+    });
+  });
+}
+
 async function joinAs(label: string) {
   const socket = openSocket();
   const welcome = next(socket, 'welcome');
@@ -147,28 +156,19 @@ describe('Socket.IO pipeline', () => {
     const w = await welcome;
     expect(w.yourId).toBe(socket.id);
     expect(w.protocolVersion).toBe(PROTOCOL_VERSION);
-    expect(w.cube.rollCount).toBeGreaterThanOrEqual(0);
+    expect(w.serverStartedAt).toBeLessThanOrEqual(Date.now());
 
     const p = await presence;
     expect(p.devices[0]?.label).toBe('Test Laptop A');
   });
 
-  it('shows two devices to each other and syncs a cube roll to both', async () => {
+  it('shows two devices to each other', async () => {
     const a = await joinAs('Laptop A');
     const aSeesTwo = presenceWithCount(a.socket, 2);
     const b = await joinAs('Laptop B');
     const presence = await aSeesTwo;
     expect(presence.devices.map((d) => d.label).sort()).toEqual(['Laptop A', 'Laptop B']);
-
-    const aCube = next(a.socket, 'cubeState');
-    const bCube = next(b.socket, 'cubeState');
-    b.socket.emit('cubeTap');
-    const [fromA, fromB] = await Promise.all([aCube, bCube]);
-
-    expect(fromA).toEqual(fromB); // both devices got the same server decision
-    expect(fromA.rolledBy).toBe('Laptop B');
-    expect(fromA.rollCount).toBe(b.welcome.cube.rollCount + 1);
-    expect([1, 2, 3, 4, 5]).toContain(fromA.tier);
+    expect(presence.devices.map((d) => d.id)).toContain(b.welcome.yourId);
   });
 
   it('removes a device from presence when it disconnects', async () => {
@@ -184,10 +184,9 @@ describe('Socket.IO pipeline', () => {
 
   it('answers ping checks with the server time', async () => {
     const { socket } = await joinAs('Pinger');
-    const serverTime = await new Promise<number>((resolve) =>
-      socket.emit('pingCheck', 123, resolve),
-    );
-    expect(Math.abs(serverTime - Date.now())).toBeLessThan(5000);
+    const serverTime = await pingOnce(socket, 2000);
+    expect(serverTime).not.toBeNull();
+    expect(Math.abs(serverTime! - Date.now())).toBeLessThan(5000);
   });
 
   it('sanitizes the device label before showing it to others', async () => {
@@ -226,28 +225,33 @@ describe('Socket.IO security', () => {
     expect((await error).code).toBe('HELLO_TIMEOUT');
   });
 
-  it('ignores game events sent before hello', async () => {
-    const watcher = await joinAs('Watcher');
-    const rollsBefore = watcher.welcome.cube.rollCount;
+  it('ignores events sent before hello', async () => {
     const sneaky = openSocket();
     await new Promise<void>((resolve) => sneaky.once('connect', () => resolve()));
-    sneaky.emit('cubeTap');
-
-    // Ask a legit device to roll; if the sneaky tap had counted, rollCount would jump by 2.
-    const cube = next(watcher.socket, 'cubeState');
-    watcher.socket.emit('cubeTap');
-    expect((await cube).rollCount).toBe(rollsBefore + 1);
+    // The guard drops the packet before any handler runs, so the ack never comes back.
+    expect(await pingOnce(sneaky)).toBeNull();
+    expect(logLines.some((l) => l.includes('ignored: event before hello'))).toBe(true);
   });
 
-  it('rate-limits cube rolls from one device', async () => {
+  it('rate-limits packets from one device', async () => {
     const { socket } = await joinAs('Spammer');
-    let received = 0;
-    socket.on('cubeState', () => received++);
-    for (let i = 0; i < 50; i++) socket.emit('cubeTap');
+    let answered = 0;
+    for (let i = 0; i < 180; i++) socket.emit('pingCheck', i, () => answered++);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    // Bucket capacity is 5 plus about 1 refilled token during the wait; never 50.
-    expect(received).toBeGreaterThanOrEqual(5);
-    expect(received).toBeLessThanOrEqual(7);
+    // The bucket holds 120 tokens and the hello already used one, so 119 pings get through,
+    // plus a few tokens refilled while sending. Never all 180.
+    expect(answered).toBeGreaterThanOrEqual(119);
+    expect(answered).toBeLessThan(160);
+    expect(socket.connected).toBe(true); // a short burst is not punished with a kick
+  });
+
+  it('disconnects a device that keeps flooding', async () => {
+    const { socket } = await joinAs('Flooder');
+    const error = next(socket, 'serverError');
+    const disconnected = waitForDisconnect(socket);
+    for (let i = 0; i < 1000; i++) socket.emit('pingCheck', i, () => undefined);
+    expect((await error).code).toBe('RATE_LIMITED');
+    expect(await disconnected).toBe('io server disconnect');
   });
 
   it(`refuses device number ${MAX_PLAYERS + 1}`, async () => {
