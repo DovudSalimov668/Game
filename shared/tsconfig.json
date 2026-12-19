@@ -1,0 +1,7 @@
+{
+  // Shared code must run in BOTH the browser and Node, so it gets neither DOM nor Node
+  // types. If someone uses `window`, `document`, `process` or `Buffer` here, this config
+  // fails the type check on purpose.
+  "extends": "../tsconfig.base.json",
+  "include": ["src"]
+}

@@ -1,0 +1,6 @@
+node_modules
+dist
+coverage
+package-lock.json
+# The original spec is kept exactly as written.
+GAME_PROMPT.md

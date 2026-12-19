@@ -1,0 +1,8 @@
+{
+  // Server code runs in Node, so it gets Node's types (process, Buffer, node:* modules).
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src"]
+}

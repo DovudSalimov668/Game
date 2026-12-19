@@ -1,0 +1,36 @@
+{
+  // Shared compiler settings. Every workspace's tsconfig.json "extends" this file,
+  // so the rules are identical for client, server and shared code.
+  "compilerOptions": {
+    // Modern JS output: every browser we target (Chrome/Edge/Firefox) and Node 22+ run ES2022 natively.
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    // "bundler" resolution matches how Vite (client) and esbuild/tsx (server) find imports.
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+
+    // Safety: the spec requires strict mode. noUncheckedIndexedAccess makes `array[i]`
+    // typed as `T | undefined`, which catches a whole class of "undefined is not an object" bugs.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // `import type` must be written explicitly. Bundlers then know exactly which imports
+    // vanish at runtime, and each file can be compiled on its own (isolatedModules).
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "useDefineForClassFields": true,
+
+    // TypeScript only type-checks; Vite and esbuild produce the JavaScript.
+    "noEmit": true,
+    "skipLibCheck": true,
+
+    // No global @types are pulled in by default. Each workspace opts in to exactly what it
+    // needs (DOM for the client, Node for the server, nothing for shared).
+    "types": []
+  }
+}

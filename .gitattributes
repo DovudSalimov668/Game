@@ -1,0 +1,8 @@
+# Store and check out text files with LF line endings on every OS.
+# Without this, Git on Windows converts files to CRLF and Prettier's
+# "format:check" reports every file as changed.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
