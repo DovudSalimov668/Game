@@ -14,6 +14,7 @@ import {
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { ItemIcons } from '../render/itemIcons';
 import { byId, el } from './dom';
+import { keyCap } from './keyLabels';
 import { itemColor } from './itemTooltip';
 
 interface FloatingNumber {
@@ -199,7 +200,7 @@ export class CombatHud {
     for (const slot of [0, 1] as const) {
       const item = items[slot];
       const cell = el('div', 'gadget-slot');
-      cell.append(el('kbd', '', slot === 0 ? 'G' : 'T'));
+      cell.append(keyCap(slot === 0 ? 'gadget1' : 'gadget2'));
       if (item) {
         const img = el('img', 'slot-icon');
         img.src = this.icons.get(item.defId);

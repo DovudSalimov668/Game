@@ -14,6 +14,7 @@ export interface Hud {
     detail: string,
     players: number,
     pingMs: number | null,
+    fps: number | null,
   ): void;
   setStamina(fraction: number): void;
   /** The floor's name and the store or area you're standing in (null = in the concourse). */
@@ -44,11 +45,11 @@ export function createHud(): Hud {
 
   return {
     playButton,
-    setConnection(status, detail, players, pingMs) {
+    setConnection(status, detail, players, pingMs, fps) {
       pill.className = `pill pill-${status}`;
       if (status === 'online') {
         const ping = pingMs === null ? '' : ` · ${pingMs.toFixed(0)} ms`;
-        pill.textContent = `● online · ${players} ${players === 1 ? 'player' : 'players'}${ping}`;
+        pill.textContent = `● online · ${players} ${players === 1 ? 'player' : 'players'}${ping}${fps === null ? '' : ` · ${fps.toFixed(0)} FPS`}`;
       } else {
         pill.textContent = `● ${detail}`;
       }

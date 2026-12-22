@@ -10,6 +10,7 @@ import {
   INTERACT_RATE_LIMIT,
   ITEM_RATE_LIMIT,
   LOBBY_RATE_LIMIT,
+  MARK_RATE_LIMIT,
   MAX_MESSAGE_BYTES,
   MAX_PLAYERS,
   PING_RATE_LIMIT,
@@ -17,6 +18,7 @@ import {
   SCORE_INTERVAL_MS,
   SERVER_TICK_HZ,
   SNAPSHOT_HZ,
+  SnapshotPacker,
   type Appearance,
   type ChatMessage,
   type ClientToServerEvents,
@@ -45,6 +47,7 @@ import {
   parseHello,
   parseInput,
   parseInteract,
+  parseMark,
   parsePickup,
   parseProfile,
   parseReady,
@@ -71,6 +74,8 @@ interface RoomPlayer {
   readonly isBot: boolean;
   /** Connected from this same computer (127.0.0.1): always allowed to be host. */
   readonly isLocal: boolean;
+  /** Phase 9: remembers what this player's browser already knows. New for every match. */
+  packer: SnapshotPacker;
   /** Join order, used to pick the next host. */
   readonly order: number;
   readonly limits: {
@@ -83,6 +88,7 @@ interface RoomPlayer {
     gear: TokenBucket;
     gadget: TokenBucket;
     interact: TokenBucket;
+    mark: TokenBucket;
   };
 }
 
@@ -181,6 +187,7 @@ export class Room {
       gear: new TokenBucket(GEAR_RATE_LIMIT, this.now),
       gadget: new TokenBucket(GADGET_RATE_LIMIT, this.now),
       interact: new TokenBucket(INTERACT_RATE_LIMIT, this.now),
+      mark: new TokenBucket(MARK_RATE_LIMIT, this.now),
     };
     const me = (): RoomPlayer | undefined =>
       socket.data.playerId ? this.players.get(socket.data.playerId) : undefined;
@@ -206,6 +213,7 @@ export class Room {
         ready: parsed.value.bot === true,
         isBot: parsed.value.bot === true,
         isLocal: LOCAL_ADDRESSES.has(address),
+        packer: new SnapshotPacker(),
         order: this.nextOrder++,
         limits,
       };
@@ -428,6 +436,16 @@ export class Room {
       if (player) this.game?.stopHold(player.id);
     });
 
+    // --- Phase 9: pings. ---
+
+    socket.on('mark', (payload) => {
+      const player = me();
+      if (!player || !this.game || !limits.mark.tryTake()) return;
+      const parsed = parseMark(payload as unknown);
+      if (!parsed.ok) return;
+      this.afterItemAction(player, this.game.mark(player.id, parsed.value));
+    });
+
     socket.on('chat', (payload) => {
       const player = me();
       if (!player) return;
@@ -557,6 +575,7 @@ export class Room {
 
   private enterMatch(player: RoomPlayer, game: Game): void {
     const spawn = game.addPlayer(player.id);
+    player.packer = new SnapshotPacker();
     const { name, color, appearance, isBot } = player;
     this.profiles.set(player.id, { name, color, appearance, isBot });
     player.socket.emit('matchStart', { seed: game.settings.seed, endsAt: game.endsAt, spawn });
@@ -572,11 +591,9 @@ export class Room {
     this.emitToMatch(game, 'scores', { rows: game.scoreRows() });
   }
 
-  private emitToMatch<E extends 'gear' | 'fx' | 'killfeed' | 'scores' | 'announce' | 'mallState'>(
-    game: Game,
-    event: E,
-    ...args: Parameters<ServerToClientEvents[E]>
-  ): void {
+  private emitToMatch<
+    E extends 'gear' | 'fx' | 'killfeed' | 'scores' | 'announce' | 'mallState' | 'mark',
+  >(game: Game, event: E, ...args: Parameters<ServerToClientEvents[E]>): void {
     for (const player of this.players.values()) {
       if (game.has(player.id)) player.socket.emit(event, ...args);
     }
@@ -646,6 +663,7 @@ export class Room {
       this.log(`[pa]    ${announcement.text}`);
     }
     if (events.mallState) this.emitToMatch(game, 'mallState', events.mallState);
+    for (const mark of events.marks) this.emitToMatch(game, 'mark', mark);
     const now = this.now();
     if (game.scores.dirty && now - this.scoresSentAt >= SCORE_INTERVAL_MS) {
       game.scores.dirty = false;
@@ -706,7 +724,8 @@ export class Room {
       );
       for (const player of this.players.values()) {
         if (!game.has(player.id)) continue;
-        player.socket.emit('snapshot', game.snapshotFor(player.id, this.now(), this.tickMsAverage));
+        const snapshot = game.snapshotFor(player.id, this.now(), this.tickMsAverage);
+        player.socket.emit('snapshot', player.packer.pack(snapshot));
       }
     }
 

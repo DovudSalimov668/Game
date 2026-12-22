@@ -11,7 +11,7 @@ import {
   type ItemInstance,
 } from '@overclock/shared';
 import type { ItemIcons } from '../render/itemIcons';
-import type { Sfx } from '../render/sfx';
+import type { Sfx } from '../audio/sfx';
 import { byId, el } from './dom';
 import { fillItemTooltip, itemColor, starText } from './itemTooltip';
 

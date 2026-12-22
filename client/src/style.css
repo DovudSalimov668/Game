@@ -2585,3 +2585,345 @@ kbd {
   align-self: center;
   min-width: 220px;
 }
+
+/* ---------------------------------------------------- Phase 9: polish --- */
+
+#settings {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 8, 16, 0.6);
+  z-index: 8;
+}
+
+#settings[hidden] {
+  display: none;
+}
+
+.settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.settings-options {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.settings-keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+
+.settings-keys > .btn {
+  justify-self: start;
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.setting-row.check {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.setting-row input {
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.settings-card .hint {
+  margin: 6px 0 0;
+  min-height: 1.3em;
+}
+
+.settings-card .hint.warn {
+  color: var(--warn);
+}
+
+.key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 13px;
+}
+
+.key-button {
+  min-width: 84px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.key-button:hover {
+  background: rgba(127, 212, 255, 0.2);
+}
+
+.key-button.changed {
+  border-color: var(--accent);
+}
+
+.key-button.waiting {
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+}
+
+.key-button:focus-visible,
+.setting-row input:focus-visible,
+#settings .btn:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+/* The minimap, top right; the connection pill and the pickups move below it. */
+#hud-minimap {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: clamp(150px, 22vh, 210px);
+  height: clamp(150px, 22vh, 210px);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  box-shadow: var(--glow);
+  opacity: 0.92;
+}
+
+#hud.in-lobby #hud-minimap,
+#hud.in-lobby #hud-marks {
+  display: none;
+}
+
+#hud:not(.in-lobby) #hud-connection {
+  top: calc(clamp(150px, 22vh, 210px) + 22px);
+  font-size: 11px;
+  padding: 3px 10px;
+}
+
+#hud:not(.in-lobby) #hud-pickups {
+  top: calc(clamp(150px, 22vh, 210px) + 54px);
+}
+
+/* Pings: a colored pin with its name; off screen they stick to the edge. */
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.mark-pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -14px 0 0 -7px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--mark);
+  border: 2px solid #0b1020;
+  box-shadow: 0 0 12px var(--mark);
+}
+
+.mark-label {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(8, 10, 20, 0.78);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mark-text {
+  color: var(--mark);
+  font-weight: 700;
+}
+
+.mark-by {
+  color: var(--muted);
+}
+
+.mark-by:empty {
+  display: none;
+}
+
+.mark-distance {
+  font-family: var(--mono);
+}
+
+.mark.edge .mark-label > :not(.mark-distance) {
+  display: none;
+}
+
+#map {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 8, 16, 0.6);
+  z-index: 6;
+}
+
+#map[hidden] {
+  display: none;
+}
+
+.map-card {
+  /* As wide as fits: the map is twice as wide as it is high. */
+  width: min(1240px, 96vw, calc((100vh - 150px) * 2 + 90px));
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(10, 14, 26, 0.95);
+  border: 1px solid var(--border);
+  box-shadow: var(--glow);
+}
+
+.map-card .fusion-head h2 {
+  min-width: 170px;
+}
+
+#map-hover {
+  flex: 1;
+}
+
+.map-body {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+#map-canvas {
+  flex: 1;
+  min-width: 0;
+  aspect-ratio: 2;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  cursor: crosshair;
+}
+
+.map-floors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+}
+
+.map-floor {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: 700 16px var(--mono);
+  cursor: pointer;
+}
+
+.map-floor.selected {
+  border-color: var(--accent);
+  background: rgba(79, 209, 255, 0.25);
+}
+
+.map-floor.mine {
+  color: #ffd43b;
+}
+
+.map-floor.has-mark::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+
+.legend.bench {
+  color: #ff3ad0;
+}
+
+.legend.up {
+  color: #7dffb0;
+}
+
+.legend.down {
+  color: #ffd23f;
+}
+
+/* The "Click to play" screen: the controls in columns, so it fits on 768 pixels. */
+#play-prompt .card {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 20px 26px;
+}
+
+#play-settings {
+  width: auto;
+  margin: 0 0 0 8px;
+  padding: 11px 20px;
+}
+
+.controls-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 18px;
+  margin-top: 14px;
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.controls-group h3 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.control-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.control-keys {
+  flex: none;
+  min-width: 34px;
+}
+
+@media (max-width: 900px) {
+  .settings-body,
+  .settings-keys {
+    grid-template-columns: 1fr;
+  }
+
+  .controls-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

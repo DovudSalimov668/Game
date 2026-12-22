@@ -498,3 +498,79 @@ function profileOf(id: string) {
   const name = { p1: 'Dovud', p2: 'Akbar', p3: 'Malika' }[id] ?? id;
   return { name, color: '#4dabff', appearance: {} as Appearance, isBot: false };
 }
+
+describe('pings (Phase 9)', () => {
+  /** p1 in the middle of the ground floor concourse, looking around. */
+  function scene(robots = false) {
+    const game = newGame(robots);
+    game.addPlayer('p1');
+    game.addPlayer('p2');
+    place(game, 'p1', 30, 0, 0);
+    place(game, 'p2', 36, 0, 0);
+    game.drainEvents();
+    return game;
+  }
+
+  it('a pinged item gets its real name, tier and place from the server', () => {
+    const game = scene();
+    const item = game.loot.drop(
+      { uid: 'i9999', defId: 'gpu', tier: 5, count: 1 } as never,
+      33,
+      0,
+      0,
+      game.now,
+    )!;
+    expect(game.mark('p1', { kind: 'item', id: item.id })).toEqual({ ok: true });
+    const [mark] = game.drainEvents().marks;
+    expect(mark).toMatchObject({ by: 'p1', kind: 'item', what: 'gpu', tier: 5 });
+    expect(Math.hypot(mark!.x - 33, mark!.z)).toBeLessThan(1);
+    expect(mark!.until).toBeGreaterThan(game.now + 5000);
+    expect(game.drainEvents().marks).toEqual([]); // sent once
+  });
+
+  it('refuses things you can not see, that do not exist, or that are too far', () => {
+    const game = scene();
+    const hidden = game.loot.all().find((w) => w.y < -1)!; // in the basement, under the floor
+    expect(game.mark('p1', { kind: 'item', id: hidden.id }).ok).toBe(false);
+    expect(game.mark('p1', { kind: 'item', id: 123_456 }).ok).toBe(false);
+    expect(game.mark('p1', { kind: 'robot', id: 5 }).ok).toBe(false);
+    expect(game.mark('p1', { kind: 'spot', x: -400, y: 0, z: 0 }).ok).toBe(false);
+    expect(game.mark('p1', { kind: 'spot', x: 30, y: 7, z: 0 }).ok).toBe(false); // through the ceiling
+    expect(game.mark('nobody', { kind: 'spot', x: 30, y: 0, z: 0 }).ok).toBe(false);
+    expect(game.drainEvents().marks).toEqual([]);
+  });
+
+  it('works on players and robots, never on yourself or the knocked out', () => {
+    const game = scene(true);
+    expect(game.mark('p1', { kind: 'player', id: 'p2' }).ok).toBe(true);
+    expect(game.mark('p1', { kind: 'player', id: 'p1' }).ok).toBe(false);
+    const robot = game.robots.spawnNear('vacuum', 30, 0, 0, 0)!;
+    expect(game.mark('p1', { kind: 'robot', id: robot.id }).ok).toBe(true);
+    expect(game.drainEvents().marks.map((m) => m.what)).toEqual(['p2', 'vacuum']);
+    game.getPlayer('p2')!.combat.dead = { until: 1e9 } as never;
+    expect(game.mark('p1', { kind: 'player', id: 'p2' }).ok).toBe(false);
+    expect(game.mark('p2', { kind: 'spot', x: 33, y: 0, z: 0 }).ok).toBe(false);
+  });
+
+  it('sees through shop windows, not through walls', () => {
+    const game = scene();
+    const store = game.layout.stores.find((s) => s.floor === 0 && s.side === 'south')!;
+    const glass = game.layout.solids.find(
+      (s) =>
+        s.material === 'glass' &&
+        s.kind !== 'rail' &&
+        s.minY < 1 &&
+        s.maxY > 1.7 &&
+        s.minX > store.minX - 0.5 &&
+        s.maxX < store.maxX + 0.5 &&
+        Math.min(Math.abs(s.minZ - store.minZ), Math.abs(s.maxZ - store.maxZ)) < 1,
+    )!;
+    const x = (glass.minX + glass.maxX) / 2;
+    const inward = store.minZ > 0 ? 1 : -1;
+    const z = (glass.minZ + glass.maxZ) / 2;
+    place(game, 'p1', x, 0, z - inward * 2);
+    expect(game.mark('p1', { kind: 'spot', x, y: 1.6, z: z + inward * 1.2 }).ok).toBe(true);
+    // Straight up: the ceiling.
+    expect(game.mark('p1', { kind: 'spot', x, y: 8, z: z - inward * 2 }).ok).toBe(false);
+  });
+});

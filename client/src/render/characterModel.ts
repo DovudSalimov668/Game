@@ -142,7 +142,10 @@ export class CharacterModel {
     this.appearance = appearance;
     this.shape = buildCharacterGeometry(appearance);
     const parts = {} as Record<BodyPart, Mesh>;
-    for (const part of BODY_PARTS) parts[part] = new Mesh(this.shape[part], BODY);
+    for (const part of BODY_PARTS) {
+      parts[part] = new Mesh(this.shape[part], BODY);
+      parts[part].castShadow = true; // High preset (Phase 9)
+    }
     this.parts = parts;
     this.face = new Mesh(
       FACE_GEOMETRY,

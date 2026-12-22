@@ -4,9 +4,11 @@ import type { EquipSlot } from '../logic/combat';
 import type { ItemInstance, Tier } from '../logic/items';
 import type { MoveInput, MoveState } from '../logic/movement';
 import type { InteractTarget } from '../logic/interact';
+import type { MarkPayload, MarkTarget } from '../logic/mark';
 import type { RobotKind } from '../logic/robots';
 import type { ResultRow, ScoreRow } from '../logic/score';
 import type { UseAction } from '../logic/status';
+import type { PackedSnapshot } from '../logic/wire';
 import type { SpawnPoint } from '../mallgen/types';
 
 /**
@@ -599,6 +601,8 @@ export interface ClientToServerEvents {
   /** Phase 8: start / stop holding E on a sealed box or the Server Room door. */
   interact: (payload: InteractPayload) => void;
   stopInteract: () => void;
+  /** Phase 9: ping what's under the crosshair (middle mouse). */
+  mark: (payload: MarkTarget) => void;
   /** Latency probe: the server acks with its clock (ms). */
   ping: (clientTime: number, ack: (serverTime: number) => void) => void;
 }
@@ -607,7 +611,8 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   lobbyState: (state: LobbyState) => void;
   matchStart: (payload: MatchStartPayload) => void;
-  snapshot: (payload: SnapshotPayload) => void;
+  /** Packed (see logic/wire.ts): use a SnapshotUnpacker to read it. */
+  snapshot: (payload: PackedSnapshot) => void;
   matchEnd: (payload: MatchEndPayload) => void;
   chat: (message: ChatMessage) => void;
   serverNotice: (payload: ServerNoticePayload) => void;
@@ -625,6 +630,8 @@ export interface ServerToClientEvents {
   mallState: (payload: MallStatePayload) => void;
   scores: (payload: ScoresPayload) => void;
   announce: (payload: AnnouncePayload) => void;
+  /** Phase 9: someone pinged something. */
+  mark: (payload: MarkPayload) => void;
 }
 
 export type InterServerEvents = Record<string, never>;

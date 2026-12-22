@@ -5,7 +5,7 @@ import {
   ITEM_CENTER_HEIGHT,
   MAX_WORLD_ITEMS,
   PICKUP_RANGE,
-  rarityOf,
+  RARITY,
   type CollisionWorld,
   type WorldItem,
 } from '@overclock/shared';
@@ -44,6 +44,8 @@ interface Placed {
   /** Random-looking but fixed per item, so items don't all spin in sync. */
   phase: number;
   scale: number;
+  /** Phase 9: drawn in the last frame? */
+  visible: boolean;
 }
 
 const geometryCache = new Map<string, BufferGeometry>();
@@ -64,6 +66,16 @@ export function itemGeometry(defId: string): BufferGeometry {
   return geometry;
 }
 
+const RARITY_COLORS = RARITY.map((r) => new Color(r.color));
+const SCRATCH = {
+  matrix: new Matrix4(),
+  turn: new Quaternion(),
+  angles: new Euler(),
+  position: new Vector3(),
+  scale: new Vector3(),
+  color: new Color(),
+};
+
 /** Vertex-colored, slightly self-lit, so items stay readable on dark shelves. */
 export const ITEM_MATERIAL = new MeshLambertMaterial({ vertexColors: true, emissive: '#202020' });
 
@@ -81,7 +93,7 @@ export class WorldItemsView {
   private readonly placed = new Map<number, Placed>();
   private readonly beams: InstancedMesh;
   private readonly rings: InstancedMesh;
-  /** index in the beam/ring meshes → world item id */
+  /** Which item's color is in which place of the beam/ring meshes right now. */
   private readonly glowIds: number[] = [];
   private targetId: number | null = null;
 
@@ -106,6 +118,7 @@ export class WorldItemsView {
     this.rings = new InstancedMesh(ringGeometry, ringMaterial, MAX_WORLD_ITEMS);
     for (const mesh of [this.beams, this.rings]) {
       mesh.count = 0;
+      mesh.name = 'item-glow';
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       this.root.add(mesh);
@@ -136,23 +149,11 @@ export class WorldItemsView {
       if (this.placed.has(world.id)) this.removeOne(world.id);
       const group = this.groupFor(world.item.defId);
       group.ids.push(world.id);
-      group.mesh.count = group.ids.length;
-      this.glowIds.push(world.id);
-      const index = this.glowIds.length - 1;
-      const color = new Color(rarityOf(world.item.tier).color);
-      this.beams.setColorAt(
-        index,
-        color.clone().multiplyScalar(world.item.tier === 1 ? 0.45 : 0.9),
-      );
-      this.rings.setColorAt(index, color);
-      this.beams.count = this.rings.count = this.glowIds.length;
-      for (const mesh of [this.beams, this.rings]) {
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      }
       this.placed.set(world.id, {
         world,
         phase: (world.id * 2.399) % (Math.PI * 2),
         scale: 1,
+        visible: true,
       });
     }
   }
@@ -206,46 +207,69 @@ export class WorldItemsView {
     return best;
   }
 
-  /** Spins and bobs the items, pulses Quantum beams. Call once per frame. */
-  update(timeSeconds: number): void {
-    const m = new Matrix4();
-    const q = new Quaternion();
-    const e = new Euler();
-    const p = new Vector3();
-    const s = new Vector3();
+  /**
+   * Spins and bobs the items, pulses Quantum beams. Call once per frame.
+   *
+   * Phase 9: only items that `sees` says yes to are drawn. The visible ones are
+   * packed at the front of each InstancedMesh and `count` says how many there
+   * are, so the GPU never hears about the rest. (There are 550 items in the
+   * mall and you rarely see more than 60 of them.)
+   */
+  update(timeSeconds: number, sees: (item: WorldItem) => boolean = () => true): void {
+    const { matrix: m, turn: q, angles: e, position: p, scale: s } = SCRATCH;
     for (const group of this.groups.values()) {
-      group.ids.forEach((id, index) => {
+      let n = 0;
+      for (const id of group.ids) {
         const placed = this.placed.get(id)!;
         const w = placed.world;
+        placed.visible = sees(w);
+        if (!placed.visible) continue;
         const target = id === this.targetId;
         placed.scale += ((target ? 1.18 : 1) - placed.scale) * 0.25;
         e.set(0, timeSeconds * 0.9 + placed.phase, 0);
         q.setFromEuler(e);
         const bob = 0.03 + Math.sin(timeSeconds * 2 + placed.phase) * 0.02;
         m.compose(p.set(w.x, w.y + bob, w.z), q, s.setScalar(placed.scale));
-        group.mesh.setMatrixAt(index, m);
-      });
-      group.mesh.instanceMatrix.needsUpdate = true;
+        group.mesh.setMatrixAt(n++, m);
+      }
+      group.mesh.count = n;
+      group.mesh.visible = n > 0; // an empty mesh would still be a draw call
+      if (n > 0) group.mesh.instanceMatrix.needsUpdate = true;
     }
     q.identity();
-    this.glowIds.forEach((id, index) => {
-      const w = this.placed.get(id)!.world;
+    let n = 0;
+    let changed = false;
+    for (const id of this.placed.keys()) {
+      const { world: w, visible } = this.placed.get(id)!;
+      if (!visible) continue;
       const tier = w.item.tier;
       const pulse = tier === 5 ? 1 + Math.sin(timeSeconds * 4 + id) * 0.18 : 1;
       const width = BEAM_WIDTH[tier - 1]! * pulse;
       m.compose(p.set(w.x, w.y, w.z), q, s.set(width, BEAM_HEIGHT[tier - 1]! * pulse, width));
-      this.beams.setMatrixAt(index, m);
-      m.compose(p.set(w.x, w.y, w.z), q, s.set(width, 1, width));
-      this.rings.setMatrixAt(index, m);
-    });
-    this.beams.instanceMatrix.needsUpdate = true;
-    this.rings.instanceMatrix.needsUpdate = true;
+      this.beams.setMatrixAt(n, m);
+      m.compose(p, q, s.set(width, 1, width));
+      this.rings.setMatrixAt(n, m);
+      // Colors only when another item moved into this place.
+      if (this.glowIds[n] !== id) {
+        this.glowIds[n] = id;
+        const color = RARITY_COLORS[tier - 1]!;
+        this.rings.setColorAt(n, color);
+        this.beams.setColorAt(n, SCRATCH.color.copy(color).multiplyScalar(tier === 1 ? 0.45 : 0.9));
+        changed = true;
+      }
+      n++;
+    }
+    for (const mesh of [this.beams, this.rings]) {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (changed && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   /** Draw calls used by items (for the F3 overlay). */
   get drawGroups(): number {
     let n = 0;
-    for (const g of this.groups.values()) if (g.ids.length > 0) n++;
+    for (const g of this.groups.values()) if (g.mesh.visible && g.mesh.count > 0) n++;
     return n + 2;
   }
 
@@ -276,7 +300,8 @@ export class WorldItemsView {
       group = { mesh, ids: [] };
       this.groups.set(defId, group);
     }
-    mesh.count = group.ids.length;
+    mesh.count = 0; // the next update() fills it
+    mesh.name = 'items';
     this.root.add(mesh);
     return group;
   }
@@ -293,24 +318,6 @@ export class WorldItemsView {
       if (index >= 0) {
         group.ids[index] = group.ids[last]!;
         group.ids.pop();
-        group.mesh.count = group.ids.length;
-      }
-    }
-    const glow = this.glowIds.indexOf(id);
-    const last = this.glowIds.length - 1;
-    if (glow >= 0) {
-      if (glow !== last) {
-        this.glowIds[glow] = this.glowIds[last]!;
-        const c = new Color();
-        this.beams.getColorAt(last, c);
-        this.beams.setColorAt(glow, c);
-        this.rings.getColorAt(last, c);
-        this.rings.setColorAt(glow, c);
-      }
-      this.glowIds.pop();
-      this.beams.count = this.rings.count = this.glowIds.length;
-      for (const mesh of [this.beams, this.rings]) {
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
     }
   }

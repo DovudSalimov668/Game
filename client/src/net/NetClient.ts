@@ -1,6 +1,7 @@
 import {
   PING_INTERVAL_MS,
   PROTOCOL_VERSION,
+  SnapshotUnpacker,
   type AdminCommand,
   type AnnouncePayload,
   type Appearance,
@@ -20,6 +21,8 @@ import {
   type JackpotPayload,
   type LobbyState,
   type MallStatePayload,
+  type MarkPayload,
+  type MarkTarget,
   type MatchEndPayload,
   type MatchSettings,
   type MatchStartPayload,
@@ -62,6 +65,7 @@ export interface NetEvents {
   onMallState(payload: MallStatePayload): void;
   onScores(payload: ScoresPayload): void;
   onAnnounce(payload: AnnouncePayload): void;
+  onMark(payload: MarkPayload): void;
 }
 
 /** Network statistics for the F3 overlay. */
@@ -86,6 +90,8 @@ export class NetClient {
   };
   private readonly socket: GameSocket;
   private welcomed = false;
+  /** Phase 9: puts packed snapshots back together (see shared/src/logic/wire.ts). */
+  private unpacker = new SnapshotUnpacker();
   private snapshotCount = 0;
   private snapshotBytes = 0;
 
@@ -131,7 +137,10 @@ export class NetClient {
     socket.on('connect_error', () => events.onStatus('offline', 'server offline, reconnecting…'));
 
     socket.on('lobbyState', (state) => events.onLobby(state));
-    socket.on('matchStart', (start) => events.onMatchStart(start));
+    socket.on('matchStart', (start) => {
+      this.unpacker = new SnapshotUnpacker();
+      events.onMatchStart(start);
+    });
     socket.on('matchEnd', (end) => events.onMatchEnd(end));
     socket.on('chat', (message) => events.onChat(message));
     socket.on('serverNotice', (notice) => events.onNotice(notice));
@@ -149,11 +158,13 @@ export class NetClient {
     socket.on('mallState', (payload) => events.onMallState(payload));
     socket.on('scores', (payload) => events.onScores(payload));
     socket.on('announce', (payload) => events.onAnnounce(payload));
-    socket.on('snapshot', (snapshot) => {
+    socket.on('mark', (payload) => events.onMark(payload));
+    socket.on('snapshot', (packed) => {
       this.snapshotCount++;
       // Approximate size on the wire (Socket.IO sends JSON text).
-      this.snapshotBytes += JSON.stringify(snapshot).length;
-      events.onSnapshot(snapshot);
+      this.snapshotBytes += JSON.stringify(packed).length;
+      const snapshot = this.unpacker.unpack(packed);
+      if (snapshot) events.onSnapshot(snapshot);
     });
 
     // Ping every 2 s: measures latency AND keeps the server-clock estimate fresh.
@@ -263,5 +274,10 @@ export class NetClient {
 
   stopInteract(): void {
     this.socket.emit('stopInteract');
+  }
+
+  /** Phase 9: ping something. */
+  mark(target: MarkTarget): void {
+    this.socket.emit('mark', target);
   }
 }

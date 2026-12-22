@@ -21,6 +21,7 @@ import {
   type StatId,
 } from '@overclock/shared';
 import { el } from './dom';
+import { keyLabel } from './keyLabels';
 
 /** Gold for legendary jackpots, the same on every screen. */
 export const JACKPOT_COLOR = '#ffd700';
@@ -111,7 +112,7 @@ export function behaviorText(item: ItemInstance): string {
       lob: 'Throws hot samsa: hurts who it hits and heals you',
       rewind: 'Rewinds your position and HP by 5 seconds, once per life',
     };
-    return `${g ? (text[g.action] ?? g.action) : 'Gadget'}. Use with G or T.`;
+    return `${g ? (text[g.action] ?? g.action) : 'Gadget'}. Use with ${keyLabel('gadget1')} or ${keyLabel('gadget2')}.`;
   }
   return '';
 }

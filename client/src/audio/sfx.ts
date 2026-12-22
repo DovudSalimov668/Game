@@ -1,24 +1,74 @@
+import { noiseBuffer, type Mixer } from './mixer';
+import type { Surface } from './footsteps';
+import { spatialMix, type Listener } from './spatial';
+
+/** Overall loudness of one effect before the mixer. */
+const LOUDNESS = 0.4;
+/** More sounds than this at once are only noise: new quiet ones are skipped. */
+const MAX_VOICES = 48;
+
 /**
- * Tiny procedural sound effects for the fusion reel (Phase 4) and combat
- * (Phase 5). No audio files: each sound is a few oscillator "beeps" or a burst
- * of noise built with the Web Audio API.
- * The full audio system (footsteps, PA announcements, music) is Phase 9.
- *
- * Browsers only allow sound after the user clicked something, so the
- * AudioContext is created on first use (always after a click here).
+ * Procedural sound effects. No audio files: each sound is a few oscillator
+ * "beeps", glides and bursts of filtered noise, built with the Web Audio API.
+ * Phase 9 added the mixer, positions (at()), footsteps and more.
  */
 export class Sfx {
-  private ctx: AudioContext | null = null;
-  volume = 0.25;
+  /** Where you are: sounds in the world are mixed for these ears. */
+  readonly listener: Listener = { x: 0, y: 0, z: 0, yaw: 0 };
+  /** What the next sound connects to: the effects channel, or a panner inside at(). */
+  private out: AudioNode | null = null;
+  private voices = 0;
+
+  constructor(private readonly mixer: Mixer) {}
 
   private audio(): AudioContext | null {
-    if (this.ctx) return this.ctx;
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return null;
-    this.ctx = new Ctor();
-    return this.ctx;
+    return this.voices < MAX_VOICES ? this.mixer.context : null;
+  }
+
+  private get target(): AudioNode {
+    return this.out ?? this.mixer.bus('effects');
+  }
+
+  /** Counts a playing sound until it ends. */
+  private track(source: AudioScheduledSourceNode): void {
+    this.voices++;
+    source.onended = () => {
+      this.voices--;
+      source.disconnect();
+    };
+  }
+
+  /**
+   * Plays something at a place in the mall: quieter with distance, in the
+   * correct ear, dull through a floor. `play` gets the volume to use.
+   */
+  at(
+    p: { readonly x: number; readonly y: number; readonly z: number } | readonly number[],
+    range: number,
+    play: (gain: number) => void,
+  ): void {
+    const ctx = this.audio();
+    if (!ctx) return;
+    const point = 'x' in p ? p : { x: p[0]!, y: p[1]!, z: p[2]! };
+    const mix = spatialMix(this.listener, point, range);
+    if (mix.gain <= 0.01) return;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = mix.pan;
+    let end: AudioNode = pan;
+    if (mix.muffled) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 700;
+      end = pan.connect(filter);
+    }
+    end.connect(this.mixer.bus('effects'));
+    const before = this.out;
+    this.out = pan;
+    try {
+      play(mix.gain);
+    } finally {
+      this.out = before;
+    }
   }
 
   /** One short tone. `type` square = retro, sine = soft. */
@@ -32,16 +82,17 @@ export class Sfx {
     const ctx = this.audio();
     // Too quiet to hear (far away). An exponential ramp to exactly 0 is an
     // error in Web Audio, and that would skip the rest of this tick's effects.
-    if (!ctx || this.volume <= 0 || gain <= 0.01) return;
+    if (!ctx || gain <= 0.01) return;
     const t = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const amp = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, t);
     amp.gain.setValueAtTime(0.0001, t);
-    amp.gain.exponentialRampToValueAtTime(this.volume * 0.3 * gain, t + 0.01);
+    amp.gain.exponentialRampToValueAtTime(LOUDNESS * 0.3 * gain, t + 0.01);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(amp).connect(ctx.destination);
+    osc.connect(amp).connect(this.target);
+    this.track(osc);
     osc.start(t);
     osc.stop(t + duration + 0.02);
   }
@@ -74,21 +125,20 @@ export class Sfx {
   /** A short burst of filtered noise: explosions, shotguns, thuds. */
   private noise(duration: number, freq: number, gain = 1, delay = 0): void {
     const ctx = this.audio();
-    if (!ctx || this.volume <= 0 || gain <= 0.01) return;
+    if (!ctx || gain <= 0.01) return;
     const t = ctx.currentTime + delay;
-    const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
     const source = ctx.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = noiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = freq;
     const amp = ctx.createGain();
-    amp.gain.setValueAtTime(this.volume * 0.5 * gain, t);
-    source.connect(filter).connect(amp).connect(ctx.destination);
-    source.start(t);
+    amp.gain.setValueAtTime(LOUDNESS * 0.5 * gain, t);
+    amp.gain.linearRampToValueAtTime(0, t + duration);
+    source.connect(filter).connect(amp).connect(this.target);
+    this.track(source);
+    // A random piece of the shared noise, so no two bursts are the same.
+    source.start(t, Math.random() * 1.2, duration);
   }
 
   /** A weapon going off. `kind` comes from combat.json ("laser", "boom"...). `gain` fades with distance. */
@@ -227,8 +277,42 @@ export class Sfx {
 
   /** The PA: "ding-dong" before an announcement. */
   announce(urgent: boolean): void {
+    if (!this.audio()) return;
     const notes = urgent ? [880, 698, 880, 698] : [784, 988, 1175];
-    notes.forEach((f, i) => this.beep(f, 0.3, i * 0.18, 'sine', 0.9));
+    this.through(this.mixer.bus('announcer'), () =>
+      notes.forEach((f, i) => this.beep(f, 0.3, i * 0.18, 'sine', 0.9)),
+    );
+  }
+
+  /** The PA without a voice: a few "mwah"s through a bad speaker. */
+  mumble(count: number, delay: number): void {
+    const ctx = this.audio();
+    if (!ctx) return;
+    const speaker = ctx.createBiquadFilter();
+    speaker.type = 'bandpass';
+    speaker.frequency.value = 900;
+    speaker.Q.value = 1.4;
+    speaker.connect(this.mixer.bus('announcer'));
+    this.through(speaker, () => {
+      let t = delay;
+      for (let i = 0; i < count; i++) {
+        const length = 0.1 + Math.random() * 0.12;
+        const pitch = 150 + Math.random() * 55 - (i / count) * 30; // falls at the end
+        this.beep(pitch, length, t, 'sawtooth', 1.6);
+        this.beep(pitch * 2.02, length, t, 'square', 0.5);
+        t += length + (Math.random() < 0.25 ? 0.14 : 0.03);
+      }
+    });
+  }
+
+  private through(node: AudioNode, play: () => void): void {
+    const before = this.out;
+    this.out = node;
+    try {
+      play();
+    } finally {
+      this.out = before;
+    }
   }
 
   /** Wood cracking open. */
@@ -263,6 +347,76 @@ export class Sfx {
     );
   }
 
+  // ------------------------------------------------------ Phase 9: polish ---
+
+  /** A foot on the floor. `gain` includes how hard: sneaking is quiet, landing is loud. */
+  footstep(surface: Surface, gain = 1): void {
+    const v = 0.92 + Math.random() * 0.16; // no two steps are the same
+    switch (surface) {
+      case 'tile':
+        this.noise(0.045, 2600 * v, 0.55 * gain);
+        this.beep(175 * v, 0.05, 0, 'sine', 0.55 * gain);
+        break;
+      case 'carpet':
+        this.noise(0.08, 420 * v, 0.7 * gain);
+        break;
+      case 'concrete':
+        this.noise(0.06, 1300 * v, 0.7 * gain);
+        this.beep(110 * v, 0.05, 0, 'sine', 0.45 * gain);
+        break;
+      case 'metal':
+        this.noise(0.035, 3600 * v, 0.45 * gain);
+        this.beep(410 * v, 0.1, 0, 'triangle', 0.35 * gain);
+        this.beep(655 * v, 0.13, 0.004, 'sine', 0.2 * gain);
+        break;
+      case 'wood':
+        this.noise(0.05, 850 * v, 0.6 * gain);
+        this.beep(128 * v, 0.07, 0, 'sine', 0.85 * gain);
+        break;
+    }
+  }
+
+  /** You picked something up: brighter for rarer things. */
+  pickup(tier: number): void {
+    const base = 440 * 2 ** ((tier - 1) / 6);
+    this.beep(base, 0.07, 0, 'triangle', 0.6);
+    this.beep(base * 1.5, 0.11, 0.05, 'triangle', 0.6);
+    if (tier >= 4) this.beep(base * 2.25, 0.25, 0.11, 'sine', 0.6);
+  }
+
+  /** One bite or one gulp. */
+  bite(drink: boolean): void {
+    if (drink) this.sweep(220, 420, 0.09, 'sine', 0.55);
+    else {
+      this.noise(0.05, 1500, 0.5);
+      this.noise(0.05, 900, 0.4, 0.06);
+    }
+  }
+
+  /** One crackle of a busy workbench. */
+  spark(gain = 1): void {
+    this.noise(0.02 + Math.random() * 0.03, 5200, 0.5 * gain);
+    if (Math.random() < 0.25) this.sweep(1800, 700, 0.05, 'square', 0.18 * gain);
+  }
+
+  /** The elevator arrives. */
+  elevatorDing(gain = 1): void {
+    this.beep(1319, 0.5, 0, 'sine', 0.7 * gain);
+    this.beep(1047, 0.7, 0.22, 'sine', 0.6 * gain);
+  }
+
+  /** Someone pinged something. */
+  ping(): void {
+    this.beep(1175, 0.09, 0, 'sine', 0.8);
+    this.beep(1760, 0.18, 0.08, 'sine', 0.8);
+  }
+
+  /** Almost out of health: a heartbeat. */
+  heartbeat(): void {
+    this.beep(62, 0.12, 0, 'sine', 1.6);
+    this.beep(54, 0.14, 0.17, 'sine', 1.2);
+  }
+
   /** A tone that glides from one pitch to another. */
   private sweep(
     from: number,
@@ -272,7 +426,7 @@ export class Sfx {
     gain: number,
   ): void {
     const ctx = this.audio();
-    if (!ctx || this.volume <= 0 || gain <= 0.01) return;
+    if (!ctx || gain <= 0.01) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const amp = ctx.createGain();
@@ -280,9 +434,10 @@ export class Sfx {
     osc.frequency.setValueAtTime(from, t);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + duration);
     amp.gain.setValueAtTime(0.0001, t);
-    amp.gain.exponentialRampToValueAtTime(this.volume * 0.3 * gain, t + 0.01);
+    amp.gain.exponentialRampToValueAtTime(LOUDNESS * 0.3 * gain, t + 0.01);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(amp).connect(ctx.destination);
+    osc.connect(amp).connect(this.target);
+    this.track(osc);
     osc.start(t);
     osc.stop(t + duration + 0.02);
   }

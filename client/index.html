@@ -47,6 +47,9 @@
         <div id="hud-gadgets" class="gadgets"></div>
         <div id="hud-weapons" class="weapons"></div>
       </div>
+      <!-- Phase 9: minimap, and pings in the world. -->
+      <canvas id="hud-minimap"></canvas>
+      <div id="hud-marks"></div>
       <div id="hud-connection" class="pill pill-connecting">● connecting…</div>
       <div id="hud-timer" class="timer" hidden>10:00</div>
       <!-- Phase 8: your place and points, and the mall PA. -->
@@ -58,11 +61,15 @@
 
       <!-- Phase 3: pickup prompt, eating progress, pickup feed, vitals, buffs, hotbar. -->
       <div id="hud-aim" class="aim" hidden>
-        <div><kbd>E</kbd> Pick up <span id="hud-aim-name"></span></div>
+        <div><kbd data-key="interact">E</kbd> Pick up <span id="hud-aim-name"></span></div>
         <div id="hud-aim-info" class="aim-info"></div>
       </div>
-      <div id="hud-bench" class="aim bench" hidden><kbd>F</kbd> <span>Fusion Workbench</span></div>
-      <div id="hud-hold" class="aim hold" hidden><kbd>E</kbd> <span></span></div>
+      <div id="hud-bench" class="aim bench" hidden>
+        <kbd data-key="fusion">F</kbd> <span>Fusion Workbench</span>
+      </div>
+      <div id="hud-hold" class="aim hold" hidden>
+        <kbd data-key="interact">E</kbd> <span></span>
+      </div>
       <div id="hud-use" class="use" hidden>
         <div id="hud-use-label"></div>
         <div class="bar"><div id="hud-use-fill"></div></div>
@@ -117,7 +124,7 @@
         <p class="hint">
           Double-click gear to equip it (or drag it onto a slot) · drag it back to take it off ·
           drag food onto the hotbar · drag outside this panel to drop · double-click food to eat ·
-          <kbd>Q</kbd> drops one · <kbd>Tab</kbd> closes
+          <kbd data-key="drop">Q</kbd> drops one · <kbd data-key="inventory">Tab</kbd> closes
         </p>
       </div>
       <div id="inv-tooltip" class="tooltip" hidden></div>
@@ -166,7 +173,9 @@
         <div class="fusion-head">
           <h2>Collection log</h2>
           <span id="collection-count" class="muted"></span>
-          <button id="collection-close" class="btn small" type="button">Close (J)</button>
+          <button id="collection-close" class="btn small" type="button">
+            Close (<span data-key="collection">J</span>)
+          </button>
         </div>
         <p class="hint">
           Every item base and jackpot fusion can make. Gray ones you haven't fused yet. Saved in
@@ -186,7 +195,10 @@
             <h2>You</h2>
             <!-- Phase 7: your character, turning slowly. Drag to turn it yourself. -->
             <canvas id="lobby-preview" class="lobby-preview" title="Drag to turn"></canvas>
-            <button id="lobby-customize" class="btn" type="button">Customize character</button>
+            <div class="row">
+              <button id="lobby-customize" class="btn" type="button">Customize character</button>
+              <button id="lobby-settings" class="btn" type="button">Settings</button>
+            </div>
             <label class="field"
               >Name <input id="lobby-name" maxlength="16" autocomplete="off" spellcheck="false"
             /></label>
@@ -298,6 +310,46 @@
       </div>
     </div>
 
+    <!-- Phase 9: the full map (M). -->
+    <div id="map" role="dialog" aria-labelledby="map-title" hidden>
+      <div class="map-card">
+        <div class="fusion-head">
+          <h2 id="map-title">Ground floor</h2>
+          <span id="map-hover" class="muted"></span>
+          <button id="map-close" class="btn small" type="button">
+            Close (<span data-key="map">M</span>)
+          </button>
+        </div>
+        <div class="map-body">
+          <div id="map-floors" class="map-floors"></div>
+          <canvas id="map-canvas"></canvas>
+        </div>
+        <p class="hint">
+          <span class="legend bench">◆</span> Fusion Workbench ·
+          <span class="legend up">▶</span> escalator up ·
+          <span class="legend down">▶</span> escalator down · mouse wheel changes the floor · click
+          to set a marker that only you see · in the game,
+          <kbd data-key="ping">Middle mouse</kbd> pings for everyone
+        </p>
+      </div>
+    </div>
+
+    <!-- Phase 9: settings (from the lobby and from the "Click to play" screen). -->
+    <div id="settings" role="dialog" aria-labelledby="settings-title" hidden>
+      <div class="customizer-card settings-card">
+        <div class="fusion-head">
+          <h2 id="settings-title">Settings</h2>
+          <button id="settings-reset" class="btn small" type="button">Reset all</button>
+          <button id="settings-done" class="btn small primary" type="button">Done</button>
+        </div>
+        <div class="settings-body">
+          <div id="settings-options" class="settings-options"></div>
+          <div id="settings-keys" class="settings-keys"></div>
+        </div>
+        <p id="settings-hint" class="hint" role="status"></p>
+      </div>
+    </div>
+
     <!-- Chat (bottom-left). -->
     <div id="chat">
       <ol id="chat-log"></ol>
@@ -313,101 +365,14 @@
     <div id="play-prompt" hidden>
       <div class="card">
         <h1>OVERCLOCK MALL</h1>
-        <p class="tagline">Phase 8 · Mall Mayhem</p>
+        <p class="tagline">Phase 9 · polish</p>
         <button id="play-button" type="button">Click to play</button>
+        <button id="play-settings" class="btn" type="button">Settings</button>
         <p id="play-message" class="message"></p>
-        <table class="controls">
-          <tbody>
-            <tr>
-              <td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td>
-              <td>Move</td>
-            </tr>
-            <tr>
-              <td><kbd>Mouse</kbd></td>
-              <td>Look</td>
-            </tr>
-            <tr>
-              <td><kbd>Space</kbd></td>
-              <td>Jump</td>
-            </tr>
-            <tr>
-              <td><kbd>Shift</kbd></td>
-              <td>Sprint (uses stamina)</td>
-            </tr>
-            <tr>
-              <td><kbd>C</kbd></td>
-              <td>Crouch (hold)</td>
-            </tr>
-            <tr>
-              <td><kbd>E</kbd></td>
-              <td>Pick up · hold: open a sealed box</td>
-            </tr>
-            <tr>
-              <td><kbd>Left mouse</kbd></td>
-              <td>Attack (no weapon = fists)</td>
-            </tr>
-            <tr>
-              <td><kbd>Right mouse</kbd></td>
-              <td>Aim (zoom, less spread, slower walk)</td>
-            </tr>
-            <tr>
-              <td><kbd>Wheel</kbd> / <kbd>X</kbd></td>
-              <td>Switch weapon</td>
-            </tr>
-            <tr>
-              <td><kbd>R</kbd></td>
-              <td>Vent weapon heat</td>
-            </tr>
-            <tr>
-              <td><kbd>G</kbd> / <kbd>T</kbd></td>
-              <td>Use gadget 1 / gadget 2</td>
-            </tr>
-            <tr>
-              <td><kbd>Space</kbd> (in the air)</td>
-              <td>Hover pack / Solar Wings</td>
-            </tr>
-            <tr>
-              <td><kbd>Tab</kbd></td>
-              <td>Backpack and equipment (double-click gear to equip)</td>
-            </tr>
-            <tr>
-              <td><kbd>F</kbd></td>
-              <td>Fusion Workbench (when you stand next to one)</td>
-            </tr>
-            <tr>
-              <td><kbd>J</kbd></td>
-              <td>Collection log</td>
-            </tr>
-            <tr>
-              <td><kbd>1</kbd>–<kbd>5</kbd></td>
-              <td>Eat / drink from the hotbar</td>
-            </tr>
-            <tr>
-              <td><kbd>Q</kbd></td>
-              <td>Drop one of the selected hotbar item</td>
-            </tr>
-            <tr>
-              <td><kbd>V</kbd></td>
-              <td>First / third person</td>
-            </tr>
-            <tr>
-              <td><kbd>`</kbd> or <kbd>Shift</kbd>+<kbd>Tab</kbd></td>
-              <td>Scoreboard (hold)</td>
-            </tr>
-            <tr>
-              <td><kbd>Enter</kbd></td>
-              <td>Chat</td>
-            </tr>
-            <tr>
-              <td><kbd>F3</kbd></td>
-              <td>Debug overlay</td>
-            </tr>
-            <tr>
-              <td><kbd>Esc</kbd></td>
-              <td>Release the mouse</td>
-            </tr>
-          </tbody>
-        </table>
+        <div id="controls-list" class="controls-list"></div>
+        <p class="hint">
+          <kbd>F3</kbd> debug overlay · <kbd>Esc</kbd> frees the mouse and opens this screen
+        </p>
       </div>
     </div>
 

@@ -11,7 +11,7 @@ export const GAME_TITLE = 'Overclock Mall';
  * still open after you update the server then gets a clear "please refresh"
  * error instead of strange bugs caused by mismatched messages.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /** Mall seed used when the host doesn't choose one (Phase 2 adds a lobby picker). */
 export const DEFAULT_MALL_SEED = 'overclock';
@@ -144,6 +144,9 @@ export const GADGET_RATE_LIMIT: RateLimit = { capacity: 4, refillPerSecond: 2 };
 
 /** Phase 8: starting and stopping to open boxes. A burst of 6, then 4 per second. */
 export const INTERACT_RATE_LIMIT: RateLimit = { capacity: 6, refillPerSecond: 4 };
+
+/** Phase 9: pings. A burst of 3, then one every 2 seconds: enough to point, too few to annoy. */
+export const MARK_RATE_LIMIT: RateLimit = { capacity: 3, refillPerSecond: 0.5 };
 
 /** Phase 8: the live scoreboard is sent at most this often (ms). */
 export const SCORE_INTERVAL_MS = 500;

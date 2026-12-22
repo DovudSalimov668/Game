@@ -19,6 +19,7 @@ import {
   MOVEMENT,
   PROTOCOL_VERSION,
   randomAppearance,
+  SnapshotUnpacker,
   type ClientToServerEvents,
   type InputCommand,
   type ServerToClientEvents,
@@ -64,6 +65,7 @@ class Bot {
   private me: { x: number; y: number; z: number } | null = null;
   private target: { x: number; y: number; z: number } | null = null;
   private dead = false;
+  private unpacker = new SnapshotUnpacker();
 
   constructor(index: number) {
     this.name = `Bot-${index}`;
@@ -92,6 +94,7 @@ class Bot {
     });
 
     this.socket.on('matchStart', (start) => {
+      this.unpacker = new SnapshotUnpacker();
       this.inMatch = true;
       this.yaw = start.spawn.yaw;
       this.startLoop();
@@ -102,10 +105,12 @@ class Bot {
       this.stopLoop();
     });
 
-    this.socket.on('snapshot', (snap) => {
+    this.socket.on('snapshot', (packed) => {
       this.snapshots++;
       // Rough size on the wire: Socket.IO sends JSON text.
-      this.bytes += JSON.stringify(snap).length;
+      this.bytes += JSON.stringify(packed).length;
+      const snap = this.unpacker.unpack(packed);
+      if (!snap) return;
       this.robotsSeen += snap.robots.length;
       this.robotBytes += JSON.stringify(snap.robots).length;
       if (snap.you) {

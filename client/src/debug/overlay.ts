@@ -3,6 +3,9 @@ import type { WebGLRenderer } from 'three';
 export interface DebugInfo {
   fps: number;
   frameMs: number;
+  /** Phase 9: how long our own code takes per frame. Far below frameMs = the graphics card is the slow part. */
+  scriptMs: number;
+  particles: number;
   x: number;
   y: number;
   z: number;
@@ -74,9 +77,9 @@ export class DebugOverlay {
     this.panel.textContent = [
       `OVERCLOCK MALL  debug (F3)`,
       ``,
-      `FPS        ${f(info.fps, 0)}    frame ${info.frameMs.toFixed(1)} ms`,
+      `FPS        ${f(info.fps, 0)}    frame ${info.frameMs.toFixed(1)} ms    script ${info.scriptMs.toFixed(1)} ms`,
       `draw calls ${f(r.calls, 0)}    triangles ${r.triangles.toLocaleString()}`,
-      `geometries ${f(m.geometries, 0)}    textures ${m.textures}`,
+      `geometries ${f(m.geometries, 0)}    textures ${m.textures}    particles ${info.particles}`,
       ``,
       `position   ${f(info.x)} ${f(info.y)} ${f(info.z)}`,
       `floor      ${f(info.floor, 0)}    speed ${info.speed.toFixed(2)} m/s`,
@@ -97,7 +100,7 @@ export class DebugOverlay {
             `robots     ${f(info.net.robots, 0)} within 70 m`,
           ]
         : []),
-      `camera     ${info.camera} (V)`,
+      `camera     ${info.camera}`,
     ].join('\n');
   }
 }

@@ -28,6 +28,7 @@ import {
   type ZoneView,
 } from '@overclock/shared';
 import { CharacterModel } from './characterModel';
+import type { Particles } from './particles';
 
 /**
  * Phase 5 combat visuals in the 3D world:
@@ -117,7 +118,7 @@ export class CombatFx {
   /** Phase 7: characters of players by id (a decoy is a copy of its owner). */
   appearanceOf: (id: string) => Appearance = () => ({ ...DEFAULT_APPEARANCE });
 
-  constructor() {
+  constructor(private readonly particles: Particles) {
     const lineGeometry = new BufferGeometry();
     this.linePositions = new Float32Array(MAX_TRACERS * 6);
     this.lineColors = new Float32Array(MAX_TRACERS * 6);
@@ -169,9 +170,11 @@ export class CombatFx {
         case 'shot':
           this.tracer(e.a, e.b, e.c);
           if (e.hit) this.burst(e.b, 0.25, e.c, 0.15);
+          this.particles.sparks(e.b, e.c, e.hit ? 10 : 6);
           break;
         case 'boom':
           this.burst(e.p, e.r, e.c, 0.45);
+          this.particles.explosion(e.p, e.r, e.c);
           break;
         case 'confetti':
           for (let i = 0; i < 40; i++) this.confetto(e.p);
@@ -193,6 +196,7 @@ export class CombatFx {
         case 'zap':
           this.lightning(e.a, e.b, '#7cf9ff');
           if (e.hit) this.burst(e.b, 0.35, '#7cf9ff', 0.2);
+          this.particles.sparks(e.b, '#7cf9ff', 8);
           break;
         case 'alarm':
           this.burst(e.p, 1.4, '#ff3b3b', 0.5);
@@ -205,6 +209,8 @@ export class CombatFx {
           // Bits and screws fly everywhere (bosses pop like a piñata).
           const bits = boss ? 120 : 25;
           for (let i = 0; i < bits; i++) this.confetto(e.p);
+          this.particles.explosion(e.p, boss ? 2.6 : 0.9, '#ffb02e');
+          this.particles.sparks(e.p, '#9fe8ff', boss ? 50 : 14);
           break;
         }
         // Phase 8: the Janitor and sealed boxes.
@@ -214,6 +220,7 @@ export class CombatFx {
         case 'unbox':
           this.burst(e.p, 0.9, '#ffd43b', 0.4);
           for (let i = 0; i < 14; i++) this.confetto(e.p);
+          this.particles.dust(e.p, 16);
           break;
         default:
           break;
@@ -506,6 +513,8 @@ export class CombatFx {
       w.mesh.scale.set(w.r * t, 1, w.r * t);
       w.mesh.material.opacity = 0.2 + 0.3 * t;
       if (t < 1) continue;
+      const { x, y, z } = w.mesh.position;
+      this.particles.bubbles([x, y + 0.1, z], w.r * 0.8, 26);
       this.root.remove(w.mesh);
       w.mesh.geometry.dispose();
       w.mesh.material.dispose();
@@ -567,6 +576,8 @@ export class CombatFx {
       p.mesh.rotation.y += dt * 12;
     }
     for (const z of this.zones.values()) {
+      if (z.view.k === 'soap' && Math.random() < dt * 5)
+        this.particles.bubbles([z.view.x, z.view.y + 0.1, z.view.z], z.view.r * 0.8, 1);
       if (z.view.k === 'leak') {
         (z.mesh.material as MeshBasicMaterial).opacity = 0.35 + Math.sin(this.time * 4) * 0.1;
       }

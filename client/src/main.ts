@@ -11,18 +11,20 @@ import {
   nearestInteractable,
   placeAt,
   ROBOT_DEFS,
+  raycastBoxes,
+  robotCenterY,
   ROBOT_KINDS,
-  weaponBehavior,
-  type FxEvent,
   type GearView,
   generateMall,
   INTERPOLATION_DELAY_MS,
+  MARK,
   MOVEMENT,
   getItemDef,
   nearestWorkbench,
   WORKBENCH_LEAVE_RANGE,
   distanceToWorkbench,
   type Workbench,
+  type EquipSlot,
   type InputCommand,
   type InteractTarget,
   type InventoryPayload,
@@ -38,27 +40,36 @@ import {
   type WorldItem,
 } from '@overclock/shared';
 import { Vector3 } from 'three';
+import { Soundscape } from './audio/soundscape';
 import { DebugOverlay } from './debug/overlay';
+import { Maps } from './map/maps';
+import { pickMarkTarget, type Pingable } from './map/marks';
 import { SnapshotBuffer, type RemoteSample } from './net/interpolation';
 import { NetClient, type ConnectionStatus } from './net/NetClient';
 import { Predictor } from './net/prediction';
 import { CameraRig } from './player/cameraRig';
+import type { ActionId } from './player/bindings';
 import { PlayerInput } from './player/input';
 import { loadProfile, saveProfile } from './profile';
+import { countTriangles } from './debug/sceneStats';
+import { SlowHint } from './debug/slowHint';
+import { AmbientFx } from './render/ambientFx';
+import { BlobShadows } from './render/blobShadows';
 import { CharacterModel } from './render/characterModel';
 import { CharacterPreview } from './render/characterPreview';
 import { CombatFx } from './render/combatFx';
 import { RobotsView } from './render/robots';
 import { ViewModel } from './render/viewModel';
 import { ItemIcons } from './render/itemIcons';
-import { buildMallView, type MallView } from './render/mallBuilder';
+import { buildMallView, seesStock, type MallView } from './render/mallBuilder';
 import { MovingParts } from './render/movingParts';
 import { NameTag } from './render/nameTag';
+import { Particles } from './render/particles';
 import { PodiumView } from './render/podiumView';
 import { createSceneSetup } from './render/sceneSetup';
-import { Sfx } from './render/sfx';
 import { WorkbenchFx } from './render/workbenchFx';
 import { WorldItemsView } from './render/worldItems';
+import { browserStorage, SettingsStore } from './settings';
 import { TELEPORT_HELP, teleportTarget } from './teleportTargets';
 import { ChatBox } from './ui/chat';
 import { CollectionLog } from './ui/collectionLog';
@@ -68,9 +79,11 @@ import { byId, isTyping } from './ui/dom';
 import { Hotbar } from './ui/hotbar';
 import { createHud } from './ui/hud';
 import { FusionPanel } from './ui/fusionPanel';
+import { buildControlsList, keyLabel, setKeyLabels } from './ui/keyLabels';
 import { InventoryPanel } from './ui/inventory';
 import { LobbyScreen } from './ui/lobby';
 import { MayhemHud, ResultsScreen } from './ui/mayhem';
+import { SettingsScreen } from './ui/settingsScreen';
 import { StatusHud } from './ui/statusHud';
 
 // Entry point. Two modes:
@@ -82,6 +95,8 @@ import { StatusHud } from './ui/statusHud';
 //    Phase 7 adds your own character, designed in the lobby.
 //    Phase 8 adds the full mall (elevators, basement, sealed boxes) and the
 //    Mall Mayhem rules: scores, the PA and the results screen.
+//    Phase 9 adds settings, sound (Soundscape), maps and pings (Maps) and
+//    particles.
 
 const STEP = 1 / MOVEMENT.STEP_HZ;
 const STEPS_PER_SEND = 2; // 60 Hz steps, sent in pairs = 30 messages/s (spec 5.2)
@@ -94,19 +109,73 @@ const REMOTE_TIMEOUT_MS = 1500;
 const container = document.getElementById('app');
 if (!container) throw new Error('#app is missing from index.html');
 
+/** The mall on screen (built in ensureMall). */
+let mall: LoadedMall | null = null;
+let fps = 60;
+/** The running match, or null in the lobby. */
+let match: Match | null = null;
+
 const hud = createHud();
-const view = createSceneSetup(container);
+const settings = new SettingsStore(browserStorage());
+const startQuality = settings.quality;
+const view = createSceneSetup(container, startQuality);
 const debug = new DebugOverlay(document.body);
 const input = new PlayerInput(view.renderer.domElement);
 const rig = new CameraRig();
 const profile = loadProfile();
 const icons = new ItemIcons(view.renderer);
 const statusHud = new StatusHud(icons);
-const sfx = new Sfx();
+const sound = new Soundscape();
+const { sfx } = sound;
 const benchPrompt = byId('hud-bench');
 const combatHud = new CombatHud(icons);
 const viewModel = new ViewModel(view.scene, view.camera);
 viewModel.setAppearance(profile.appearance);
+const blobs = new BlobShadows();
+const particles = new Particles();
+view.scene.add(blobs.mesh, particles.root);
+const maps = new Maps(
+  (id) => nameOf(id)?.name ?? 'someone',
+  (id) => nameOf(id)?.color ?? '#ffffff',
+);
+maps.full.onCloseRequest = () => closePanels(true);
+
+// -------------------------------------------------- settings (Phase 9) --
+
+buildControlsList();
+settings.watch((s) => {
+  const { quality } = settings;
+  view.setQuality(quality);
+  mall?.view.setQuality(quality);
+  blobs.enabled = quality.shadows === 'blob';
+  particles.quality = quality.particles;
+  maps.rotate = s.rotateMap;
+  sound.apply(s);
+  viewModel.fov = s.fov;
+  input.sensitivity = s.sensitivity;
+  input.invertY = s.invertY;
+  input.setBindings(s.bindings);
+  setKeyLabels(s.bindings);
+});
+const settingsScreen = new SettingsScreen(
+  settings,
+  (channel) => {
+    if (channel === 'announcer') sound.announcer.say('Attention, shoppers!', false);
+    else if (channel !== 'music') sfx.pickup(3);
+  },
+  startQuality.antialias,
+);
+
+/** Settings from the lobby or from the "Click to play" screen. */
+function openSettings(): void {
+  const playing = match !== null;
+  hud.showPlayPrompt(false);
+  settingsScreen.open(() => {
+    if (playing && match) hud.showPlayPrompt(true);
+  });
+}
+byId('lobby-settings').addEventListener('click', openSettings);
+byId('play-settings').addEventListener('click', openSettings);
 
 // ------------------------------------------------------------------ mall --
 
@@ -118,8 +187,9 @@ interface LoadedMall {
   moving: MovingParts;
   /** Sealed boxes that are open right now (from the server). */
   opened: Set<number>;
+  /** Phase 9: steam, embers, dust in the moonlight. */
+  ambient: AmbientFx;
 }
-let mall: LoadedMall | null = null;
 
 /** Builds (or keeps) the mall for `seed`. Same seed = same mall on every laptop. */
 function ensureMall(seed: string): LoadedMall {
@@ -136,9 +206,11 @@ function ensureMall(seed: string): LoadedMall {
     view: buildMallView(layout),
     moving: new MovingParts(layout),
     opened: new Set(),
+    ambient: new AmbientFx(layout, particles),
   };
   view.scene.add(mall.view.root, mall.moving.root);
   view.placeLights(layout);
+  mall.view.setQuality(settings.quality);
   return mall;
 }
 
@@ -155,6 +227,8 @@ interface Remote {
   /** Phase 7: at a workbench (shown on the name tag, like eating). */
   fusing: boolean;
   dead: boolean;
+  /** Where they were drawn last, for shadows and footsteps. */
+  moving: { x: number; y: number; z: number; speed: number; grounded: boolean; crouching: boolean };
 }
 
 interface Match {
@@ -197,7 +271,6 @@ interface Match {
   /** E is down on `near`. */
   holding: boolean;
 }
-let match: Match | null = null;
 let inventory: InventoryPayload = { items: [], weight: 0, maxWeight: 30, equipment: {} };
 let myId: string | null = null;
 let lobby: LobbyState | null = null;
@@ -288,8 +361,8 @@ const hotbar = new Hotbar(icons, [byId('hud-hotbar'), byId('inv-hotbar')], (slot
   if (item && !hotbar.assign(slot, item.defId)) {
     hud.toast(
       item.fused
-        ? 'Gear goes in the equipment slots on the left (double-click it). Gadgets are used with G and T.'
-        : 'Only food and drinks go on the hotbar. Parts go into a Fusion Workbench (F).',
+        ? `Gear goes in the equipment slots on the left (double-click it). Gadgets are used with ${keyLabel('gadget1')} and ${keyLabel('gadget2')}.`
+        : `Only food and drinks go on the hotbar. Parts go into a Fusion Workbench (${keyLabel('fusion')}).`,
     );
   }
 });
@@ -305,7 +378,9 @@ const fusionPanel = new FusionPanel(icons, sfx, {
   serverNow: () => net.clock.serverNow(performance.now()),
   discovered(item) {
     if (collection.record(item)) {
-      hud.toast(`New in your collection log (J): ${getItemDef(item.defId)?.name ?? item.defId}!`);
+      hud.toast(
+        `New in your collection log (${keyLabel('collection')}): ${getItemDef(item.defId)?.name ?? item.defId}!`,
+      );
     }
   },
 });
@@ -313,7 +388,7 @@ fusionPanel.onCloseRequest = () => closePanels(true);
 
 /** Any screen that frees the mouse: backpack, fusion screen, collection log. */
 function anyPanelOpen(): boolean {
-  return inventoryPanel.isOpen || fusionPanel.isOpen || collection.isOpen;
+  return inventoryPanel.isOpen || fusionPanel.isOpen || collection.isOpen || maps.full.isOpen;
 }
 
 function freeMouse(): void {
@@ -347,6 +422,7 @@ function closePanels(relock: boolean): void {
   if (inventoryPanel.isOpen) inventoryPanel.close();
   if (fusionPanel.isOpen) fusionPanel.close();
   if (collection.isOpen) collection.close();
+  if (maps.full.isOpen) maps.full.close();
   if (match) match.openBench = null;
   if (!match || !wasOpen) return;
   if (relock) input.requestLock();
@@ -360,74 +436,61 @@ const inventoryPanel = new InventoryPanel(icons, {
   unequip: (slot) => net.unequip(slot),
 });
 
+function openMap(): void {
+  if (!match) return;
+  closePanels(false);
+  maps.open(match.predictor.state.y);
+  freeMouse();
+}
+
+/** Middle mouse: point at something for everyone. The server checks it and tells the others. */
+function pingLookedAt(): void {
+  if (!match || !mall) return;
+  const eye = view.camera.position;
+  view.camera.getWorldDirection(lookDir);
+  const reach = MARK.RANGE;
+  const wall = raycastBoxes(
+    mall.world,
+    eye.x,
+    eye.y,
+    eye.z,
+    lookDir.x,
+    lookDir.y,
+    lookDir.z,
+    reach,
+    (box) => (box as { material?: string }).material === 'glass',
+  );
+  const things: Pingable[] = match.items.all().map((w) => ({
+    x: w.x,
+    y: w.y + 0.15,
+    z: w.z,
+    radius: 0.22,
+    target: { kind: 'item', id: w.id },
+  }));
+  for (const r of match.robots.list()) {
+    const { radius } = ROBOT_DEFS[r.kind];
+    things.push({
+      x: r.x,
+      y: robotCenterY(r.kind, r.y),
+      z: r.z,
+      radius: Math.max(0.35, radius),
+      target: { kind: 'robot', id: r.id },
+    });
+  }
+  for (const [id, remote] of match.remotes) {
+    if (remote.dead) continue;
+    const { x, y, z } = remote.model.root.position;
+    things.push({ x, y: y + 1, z, radius: 0.55, target: { kind: 'player', id } });
+  }
+  const target = pickMarkTarget(eye, lookDir, wall, things);
+  if (target) net.mark(target);
+}
+
 /** Mouse wheel or X: the other weapon slot. */
 function switchWeapon(): void {
   if (!match) return;
   match.weapon = match.weapon === 0 ? 1 : 0;
   net.selectWeapon(match.weapon);
-}
-
-/** Plays the sound of a combat event, quieter the farther away it is. */
-function playFxSound(e: FxEvent): void {
-  const me = match?.predictor.state;
-  if (!me) return;
-  const at = (p: readonly number[]) =>
-    Math.max(0, 1 - Math.hypot(p[0]! - me.x, p[1]! - me.y, p[2]! - me.z) / 45);
-  switch (e.k) {
-    case 'shot':
-      if (e.w === 'mini_turret') sfx.shot('tick', at(e.a));
-      else sfx.shot(weaponBehavior(e.w)?.sound ?? 'laser', e.id === myId ? 0.8 : at(e.a));
-      break;
-    case 'swing':
-      sfx.shot(weaponBehavior(e.w)?.sound ?? 'thud', 0.5);
-      break;
-    case 'boom':
-      if (e.r > 1) sfx.explosion(at(e.p));
-      break;
-    case 'jingle':
-      sfx.jingle(at(e.p));
-      break;
-    case 'fizzle':
-      if (e.id === myId) sfx.fizzle();
-      break;
-    case 'overheat':
-      if (e.id === myId) sfx.overheat();
-      break;
-    case 'gadget':
-      sfx.gadget(at(e.p));
-      break;
-    case 'revive':
-      if (e.id === myId) sfx.revive();
-      break;
-    case 'alarm':
-      sfx.alarm(Math.max(0.25, at(e.p)));
-      break;
-    case 'zap':
-      sfx.taser(at(e.a));
-      break;
-    case 'soap':
-      sfx.soap(at(e.p));
-      break;
-    case 'unbox':
-      sfx.unbox(at(e.p));
-      break;
-    case 'phase':
-      sfx.bossPhase(0.9);
-      break;
-    case 'rdie':
-      sfx.robotDown(e.rk, at(e.p));
-      break;
-    case 'rhit':
-    case 'windup': {
-      const robot = match?.robots.positionOf(e.id);
-      if (!robot) break;
-      if (e.k === 'rhit') sfx.robotAttack(e.rk, at(robot));
-      else sfx.windup(Math.max(0.3, at(robot)));
-      break;
-    }
-    default:
-      break;
-  }
 }
 
 function openInventory(): void {
@@ -591,14 +654,18 @@ const net = new NetClient(profile, {
     hotbar.setItems(payload.items);
   },
   onItemEvent(event) {
-    if (event.kind === 'pickup' || event.kind === 'made') statusHud.pickupNotice(event.item);
+    if (event.kind === 'pickup' || event.kind === 'made') {
+      statusHud.pickupNotice(event.item);
+      sfx.pickup(event.item.tier);
+    }
   },
   onFusion(event) {
     fusionPanel.onEvent(event);
     if (!fusionPanel.isOpen && event.state === 'done') {
       // You closed the screen but the fusion finished anyway.
       hud.toast(`You fused: ${event.item.fused?.name ?? event.item.defId}`);
-      if (collection.record(event.item)) hud.toast('New in your collection log (J)!');
+      if (collection.record(event.item))
+        hud.toast(`New in your collection log (${keyLabel('collection')})!`);
     }
     if (!fusionPanel.isOpen && event.state === 'cancelled') hud.toast(event.reason);
   },
@@ -617,7 +684,7 @@ const net = new NetClient(profile, {
     if (!match) return;
     match.combatFx.play(payload.events);
     for (const e of payload.events) {
-      playFxSound(e);
+      sound.effect(e, myId, (id) => match?.robots.positionOf(id) ?? null);
       if (e.k === 'rhit') match.robots.attack(e.id);
       else if (e.k === 'soap') match.robots.threwSoap(e.id);
       else if (e.k === 'phase') {
@@ -663,7 +730,12 @@ const net = new NetClient(profile, {
   onScores: (payload) => mayhem.setScores(payload.rows, myId),
   onAnnounce(payload) {
     mayhem.announce(payload);
-    sfx.announce(payload.tone !== 'info');
+    sound.announcer.say(payload.text, payload.tone !== 'info');
+  },
+  onMark(payload) {
+    if (!match) return;
+    maps.addMark(payload, net.clock.serverNow(performance.now()));
+    sfx.ping();
   },
 });
 
@@ -673,6 +745,7 @@ function refreshPill(): void {
     connection.detail,
     lobby?.players.length ?? 0,
     net.stats.pingMs,
+    settings.value.showFps ? fps : null,
   );
 }
 setInterval(refreshPill, 1000);
@@ -712,7 +785,7 @@ function enterMatch(start: MatchStartPayload): void {
   view.scene.add(items.root);
   const fx = new WorkbenchFx(mall!.layout.workbenches);
   view.scene.add(fx.root);
-  const combatFx = new CombatFx();
+  const combatFx = new CombatFx(particles);
   combatFx.colorOf = (id) => nameOf(id)?.color ?? '#ffffff';
   combatFx.appearanceOf = (id) => nameOf(id)?.appearance ?? DEFAULT_APPEARANCE;
   view.scene.add(combatFx.root);
@@ -746,6 +819,7 @@ function enterMatch(start: MatchStartPayload): void {
     holding: false,
   };
   mayhem.reset();
+  maps.enter(mall!.layout);
   combatHud.reset();
   input.setLook(start.spawn.yaw, 0);
   lobbyScreen.show(false);
@@ -774,6 +848,9 @@ function leaveMatch(): void {
   benchPrompt.hidden = true;
   holdPrompt.hidden = true;
   mayhem.reset();
+  maps.reset();
+  particles.clear();
+  sound.leave();
   if (mall) {
     mall.opened = new Set();
     mall.world.serverRoomOpen = false;
@@ -805,6 +882,7 @@ function applySnapshot(snapshot: SnapshotPayload): void {
   match.serverTickMs = snapshot.tickMs;
   match.busyBenches = snapshot.benches ?? [];
   match.fx.setBusy(match.busyBenches);
+  maps.setBusyBenches(match.busyBenches, mall.layout.workbenches, match.predictor.state);
   if (snapshot.you) {
     match.status = snapshot.you.status;
     match.combat = snapshot.you.combat;
@@ -859,6 +937,7 @@ function applySnapshot(snapshot: SnapshotPayload): void {
         using: p.using,
         fusing: p.fus,
         dead: p.dead,
+        moving: { x: p.x, y: p.y, z: p.z, speed: 0, grounded: true, crouching: false },
       };
       const gear = match.gear.get(p.id);
       if (gear) remote.model.setGear(gear);
@@ -887,9 +966,9 @@ function applySnapshot(snapshot: SnapshotPayload): void {
   }
 }
 
-// Read-only peek for automated browser tests and curious players (?debug in
-// the URL). It changes nothing the server cares about: the server re-checks
-// every action anyway.
+// A window into the game for automated browser tests and curious players
+// (?debug in the URL). It can't do more than the normal keys: the server
+// re-checks every action anyway.
 if (new URLSearchParams(location.search).has('debug')) {
   Object.assign(window, {
     overclockDebug: {
@@ -906,6 +985,12 @@ if (new URLSearchParams(location.search).has('debug')) {
       fx: () => match?.combatFx.counts ?? null,
       robots: () => match?.robots.list() ?? [],
       hold: () => match?.hold ?? null,
+      marks: () => maps.list,
+      particles: () => particles.count,
+      script: () => scriptMs,
+      sound: () => sound.active,
+      act: (action: ActionId) => pressAction(action),
+      equip: (uid: string, slot: EquipSlot) => net.equip(uid, slot),
       near: () => match?.near ?? null,
       mall: () =>
         mall
@@ -917,6 +1002,7 @@ if (new URLSearchParams(location.search).has('debug')) {
           : null,
       serverNow: () => net.clock.serverNow(performance.now()),
       render: () => ({ ...view.renderer.info.render }),
+      scene: () => countTriangles(view.scene),
       remotes: () =>
         match
           ? [...match.remotes.entries()].map(([id, r]) => ({
@@ -945,106 +1031,139 @@ view.renderer.domElement.addEventListener('click', () => {
   if (match && !input.isLocked) input.requestLock();
 });
 input.onLockChange = (locked) => {
-  if (match) hud.showPlayPrompt(!locked && !chat.isOpen && !anyPanelOpen());
+  if (match)
+    hud.showPlayPrompt(!locked && !chat.isOpen && !anyPanelOpen() && !settingsScreen.isOpen);
   if (!locked) {
     setHolding(false);
     mayhem.showBoard(false, myId);
   }
-  if (locked) hud.setPromptMessage('');
+  if (locked) {
+    hud.setPromptMessage('');
+    // "Click to play" must not keep the focus, or Enter would press it again later.
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
 };
 input.onLockError = () =>
   hud.setPromptMessage('The browser needs a second after Esc. Click again.');
 input.onWheel = () => switchWeapon();
 
+input.onMouseAction = (action, down) => {
+  // Attack and aim are read as "held" in every input step; the rest are presses.
+  if (action === 'fire' || action === 'aim') return;
+  if (down) pressAction(action);
+  else releaseAction(action);
+};
+
+/** Something the player did by key or mouse button. Returns false if it means nothing right now. */
+function pressAction(action: ActionId): boolean {
+  if (action === 'collection') {
+    if (chat.isOpen || fusionPanel.isSpinning) return false;
+    if (collection.isOpen) closePanels(true);
+    else openCollection();
+    return true;
+  }
+  if (!match) return false;
+  switch (action) {
+    case 'scoreboard':
+      mayhem.showBoard(true, myId);
+      return true;
+    case 'inventory':
+      if (fusionPanel.isSpinning || chat.isOpen) return true;
+      if (inventoryPanel.isOpen) closePanels(true);
+      else openInventory();
+      return true;
+    case 'fusion':
+      if (fusionPanel.isOpen) closePanels(true);
+      else if (input.isLocked && match.bench) openFusion(match.bench);
+      return true;
+    case 'drop':
+      if (inventoryPanel.isOpen || input.isLocked) dropOne();
+      return true;
+    case 'map':
+      if (!maps.full.isOpen) break; // opening needs the mouse in the game (below)
+      closePanels(true);
+      return true;
+    case 'chat':
+      if (anyPanelOpen()) return false;
+      input.releaseKeys(); // so you don't keep walking while typing
+      hud.showPlayPrompt(false);
+      chat.openInput();
+      return true;
+    default:
+      break;
+  }
+  if (!input.isLocked) return false;
+  switch (action) {
+    case 'slot1':
+    case 'slot2':
+    case 'slot3':
+    case 'slot4':
+    case 'slot5':
+      useHotbarSlot(Number(action.slice(4)) - 1);
+      return true;
+    case 'interact':
+      // An item you look at wins; otherwise the box or door in front of you.
+      if (match.aimTarget) net.pickup(match.aimTarget.id);
+      else if (match.near) setHolding(true);
+      return true;
+    case 'switch':
+      switchWeapon();
+      return true;
+    case 'vent':
+      net.vent();
+      return true;
+    case 'gadget1':
+    case 'gadget2':
+      net.useGadget(action === 'gadget1' ? 0 : 1);
+      return true;
+    case 'map':
+      openMap();
+      return true;
+    case 'ping':
+      pingLookedAt();
+      return true;
+    case 'camera':
+      rig.thirdPerson = !rig.thirdPerson;
+      return true;
+    default:
+      return false;
+  }
+}
+
+function releaseAction(action: ActionId): void {
+  if (action === 'interact') setHolding(false);
+  if (action === 'scoreboard') mayhem.showBoard(false, myId);
+}
+
 window.addEventListener('keydown', (event) => {
+  if (settingsScreen.isOpen) return; // it listens for itself
   if (customizer.isOpen) {
     // Before the typing check: Esc must also work while a slider has the focus.
     if (event.code === 'Escape') customizer.close();
     return;
   }
   if (isTyping()) return;
-  // Phase 8: the scoreboard, while you hold ` or Shift+Tab.
-  if (match && (event.code === 'Backquote' || (event.code === 'Tab' && event.shiftKey))) {
-    event.preventDefault();
-    mayhem.showBoard(true, myId);
+  if (event.code === 'Escape') {
+    if (anyPanelOpen()) closePanels(false);
     return;
   }
-  if (match && event.code === 'Tab') {
-    // Tab would normally move keyboard focus around the page.
-    event.preventDefault();
-    if (event.repeat || fusionPanel.isSpinning) return;
-    if (inventoryPanel.isOpen) closePanels(true);
-    else if (!chat.isOpen) openInventory();
-    return;
-  }
-  if (event.code === 'KeyJ' && !event.repeat && !chat.isOpen) {
-    if (collection.isOpen) closePanels(true);
-    else if (!fusionPanel.isSpinning) openCollection();
-    return;
-  }
-  if (fusionPanel.isOpen) {
-    if (event.code === 'Escape' || (event.code === 'KeyF' && !event.repeat))
-      closePanels(event.code === 'KeyF');
-    return;
-  }
-  if (collection.isOpen) {
-    if (event.code === 'Escape') closePanels(false);
-    return;
-  }
-  if (inventoryPanel.isOpen) {
-    if (event.code === 'Escape') closePanels(false);
-    else if (event.code === 'KeyQ' && !event.repeat) dropOne();
-    return;
-  }
-  if (match && input.isLocked && !event.repeat) {
-    const digit = /^Digit([1-5])$/.exec(event.code);
-    if (digit) {
-      useHotbarSlot(Number(digit[1]) - 1);
-      return;
-    }
-    if (event.code === 'KeyE') {
-      // An item you look at wins; otherwise the box or door in front of you.
-      if (match.aimTarget) net.pickup(match.aimTarget.id);
-      else if (match.near) setHolding(true);
-      return;
-    }
-    if (event.code === 'KeyQ') {
-      dropOne();
-      return;
-    }
-    if (event.code === 'KeyF') {
-      if (match.bench) openFusion(match.bench);
-      return;
-    }
-    // Phase 5: combat keys.
-    if (event.code === 'KeyX') {
-      switchWeapon();
-      return;
-    }
-    if (event.code === 'KeyR') {
-      net.vent();
-      return;
-    }
-    if (event.code === 'KeyG' || event.code === 'KeyT') {
-      net.useGadget(event.code === 'KeyG' ? 0 : 1);
-      return;
-    }
-  }
-  if (event.code === 'Enter' && match) {
-    event.preventDefault();
-    input.releaseKeys(); // so you don't keep walking while typing
-    hud.showPlayPrompt(false);
-    chat.openInput();
-  } else if (event.code === 'KeyV' && match && input.isLocked) {
-    rig.thirdPerson = !rig.thirdPerson;
-  }
+  // A focused button gets its Enter and Space, like on any web page.
+  const onButton = document.activeElement instanceof HTMLButtonElement && !input.isLocked;
+  if (onButton && (event.code === 'Enter' || event.code === 'Space')) return;
+  let action = input.actionOf(event.code);
+  // Spec 9.2: Shift+Tab is the scoreboard too.
+  if (action === 'inventory' && event.shiftKey) action = 'scoreboard';
+  if (!action) return;
+  // Held keys repeat: once is enough. (Tab would also move the focus around the page.)
+  if (match) event.preventDefault();
+  if (!event.repeat) pressAction(action);
 });
 
 window.addEventListener('keyup', (event) => {
-  if (event.code === 'KeyE') setHolding(false);
-  if (event.code === 'Backquote' || event.code === 'Tab' || event.code.startsWith('Shift')) {
-    mayhem.showBoard(false, myId);
-  }
+  const action = input.actionOf(event.code);
+  if (action) releaseAction(action);
+  // Shift+Tab: letting go of either key closes the scoreboard.
+  if (action === 'inventory' || event.code.startsWith('Shift')) releaseAction('scoreboard');
 });
 
 // ------------------------------------------------------------ main loop --
@@ -1064,8 +1183,10 @@ const remoteSample: RemoteSample = {
 const camPos = new Vector3();
 const lookDir = new Vector3();
 let accumulator = 0;
+/** Phase 9: our own code per frame, averaged (F3). */
+let scriptMs = 0;
+const slowHint = new SlowHint();
 let lastMs = performance.now();
-let fps = 60;
 let lastFloor = NaN;
 let drawnFloors = 0;
 let lastStore: string | null = null;
@@ -1087,19 +1208,25 @@ view.renderer.setAnimationLoop(() => {
     const cx = (a.minX + a.maxX) / 2;
     view.camera.position.set(cx + Math.cos(orbit) * 26, 8, Math.sin(orbit) * 12);
     view.camera.lookAt(cx, 3, 0);
+    sound.lobby();
     if (results.isOpen) podium.render(results.canvas, frameDt);
     else preview.render(frameDt);
     mall.world.time = net.clock.serverNow(nowMs);
   }
 
   const camera = view.camera.position;
-  view.update(frameDt, camera.y);
+  view.update(frameDt, camera);
   if (mall) {
     mall.view.update(nowMs / 1000);
     mall.moving.update(mall.world.time, frameDt, mall.opened, mall.world.serverRoomOpen);
     drawnFloors = mall.view.cull(camera.x, camera.y, camera.z);
+    mall.ambient.update(frameDt, camera);
   }
+  particles.update(frameDt, view.camera, view.scene, view.renderer);
   view.renderer.render(view.scene, view.camera);
+  scriptMs += (performance.now() - nowMs - scriptMs) * 0.05;
+  if (match && slowHint.update(frameDt, fps) && settings.value.preset !== 'low')
+    hud.toast('Running slowly? Press Esc, then Settings, and pick the Low graphics.');
   updateDebug(frameDt, nowMs);
 });
 
@@ -1169,6 +1296,8 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
       if (Math.abs(r.y - then) < 1.2) r.y += cabin.state.y - then;
     }
     remote.model.grounded = r.grounded;
+    const { x, y, z, speed, grounded, crouching } = r;
+    Object.assign(remote.moving, { x, y, z, speed, grounded, crouching });
     remote.model.update(r.x, r.y, r.z, r.yaw, r.pitch, r.crouching, r.speed, frameDt);
     const bodyTop = r.crouching ? MOVEMENT.CROUCH_HEIGHT : MOVEMENT.STAND_HEIGHT;
     // + room for hats and hair.
@@ -1179,7 +1308,7 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   }
 
   // --- Items: animate, find what's under the crosshair, update the HUD. ---
-  m.items.update(nowMs / 1000);
+  m.items.update(nowMs / 1000, itemFilter(loaded.layout));
   if (input.isLocked && !inventoryPanel.isOpen && !chat.isOpen) {
     view.camera.getWorldDirection(lookDir);
     m.aimTarget = m.items.findTarget(
@@ -1257,6 +1386,44 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
     combatHud.frame(frameDt, view.camera, input.yaw, marks);
   }
 
+  // --- Phase 9: shadows under everyone, solar motes, maps, sound. ---
+  drawGroundEffects(m, loaded, fx, fy, fz, frameDt, dead);
+  maps.update(
+    frameDt,
+    nowMs,
+    serverNow,
+    { x: fx, y: fy, z: fz, yaw: input.yaw },
+    nameOf(myId ?? '')?.color ?? '#ffffff',
+    m.fx.beamPlaces,
+    loaded.world.serverRoomOpen,
+    view.camera,
+  );
+  const using = m.status?.using ? getItemDef(m.status.using.defId) : undefined;
+  sound.update(frameDt, {
+    layout: loaded.layout,
+    me: {
+      id: myId ?? 'me',
+      x: fx,
+      y: fy,
+      z: fz,
+      yaw: input.yaw,
+      speed: Math.hypot(s.vx, s.vz),
+      grounded: s.grounded,
+      crouching: s.crouching,
+      dead,
+    },
+    others: [...m.remotes].filter(([, r]) => !r.dead).map(([id, r]) => ({ id, ...r.moving })),
+    robots: m.robots.list(),
+    serverNow,
+    busyBenches: m.busyBenches.flatMap((id) => loaded.layout.workbenches[id] ?? []),
+    using:
+      using?.kind === 'consumable'
+        ? { drink: /carton|bottle|jar|teacup/.test(using.model.shape) }
+        : null,
+    hp: m.status?.hp ?? 100,
+    msLeft: net.clock.isSynced ? m.endsAt - serverNow : null,
+  });
+
   // --- HUD ---
   const floor = floorOf(loaded.layout, s.y);
   const store = placeAt(loaded.layout, s.x, s.y, s.z)?.name ?? null;
@@ -1269,12 +1436,81 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   hud.setTimer(net.clock.isSynced ? m.endsAt - net.clock.serverNow(nowMs) : null);
 }
 
+/**
+ * Which items to draw: the ones in front of the camera, on a floor you can
+ * look into, within the preset's distance. Prototype and Quantum items are
+ * always drawn on your floor: a graphics setting must not decide who finds them.
+ */
+function itemFilter(layout: MallLayout): (item: WorldItem) => boolean {
+  const eye = view.camera.position;
+  view.camera.getWorldDirection(lookDir);
+  const { x: lx, z: lz } = lookDir;
+  const mine = floorOf(layout, eye.y - 1);
+  const reach = settings.quality.stockDistance;
+  const open = layout.minFloor;
+  const seen = Array.from({ length: layout.floors - open }, (_, i) =>
+    seesStock(i + open, layout, eye.x, eye.y, eye.z),
+  );
+  return ({ x, y, z, item }) => {
+    const floor = floorOf(layout, y);
+    if (!seen[floor - open]) return false;
+    const dx = x - eye.x;
+    const dz = z - eye.z;
+    // Two metres of room behind you, for items at your feet and third person.
+    if (dx * lx + dz * lz < -2) return false;
+    return (item.tier >= 4 && floor === mine) || dx * dx + dz * dz < reach * reach;
+  };
+}
+
+/** Item ids of gear that lives on light: it glitters in it. */
+const SOLAR_GEAR = /solar|helios/;
+
+/** Soft shadows (Medium preset) and the glitter of solar gear. */
+function drawGroundEffects(
+  m: Match,
+  loaded: LoadedMall,
+  x: number,
+  y: number,
+  z: number,
+  dt: number,
+  dead: boolean,
+): void {
+  const h = loaded.layout.floorHeight;
+  blobs.begin();
+  const ground = (feet: number) => Math.floor((feet + 0.3) / h) * h;
+  // On the ground the spot is right under the feet, also on stairs and tables.
+  const spot = (px: number, py: number, pz: number, radius: number, onGround: boolean) =>
+    blobs.add(px, onGround ? py : ground(py), pz, radius, py);
+  if (rig.thirdPerson || dead) spot(x, y, z, 0.42, m.localModel.grounded);
+  for (const [id, remote] of m.remotes) {
+    const r = remote.moving;
+    spot(r.x, r.y, r.z, 0.42, r.grounded);
+    const gear = m.gear.get(id) ?? {};
+    if (!remote.dead && Object.values(gear).some((g) => g && SOLAR_GEAR.test(g.defId)))
+      if (Math.random() < dt * 9) particles.solar(r.x, r.y + 1.1, r.z);
+  }
+  for (const r of m.robots.list()) {
+    // Drones hover: their spot lies on the floor below them.
+    spot(r.x, r.y, r.z, Math.min(1.5, ROBOT_DEFS[r.kind].radius * 1.15), r.kind !== 'drone');
+  }
+  blobs.end();
+  const { combat } = m;
+  if (combat && combat.solar > 0 && combat.light > 0.4 && !dead) {
+    // In first person they rise in front of you instead of inside your head.
+    const ahead = rig.thirdPerson ? 0 : 0.9;
+    if (Math.random() < dt * 8 * combat.light)
+      particles.solar(x - Math.sin(input.yaw) * ahead, y + 1.05, z - Math.cos(input.yaw) * ahead);
+  }
+}
+
 function updateDebug(frameDt: number, nowMs: number): void {
   const s = match?.predictor.state;
   debug.update(
     {
       fps,
       frameMs: frameDt * 1000,
+      scriptMs,
+      particles: particles.count,
       x: s?.x ?? view.camera.position.x,
       y: s?.y ?? view.camera.position.y,
       z: s?.z ?? view.camera.position.z,

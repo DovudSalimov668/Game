@@ -1,4 +1,4 @@
-// A deliberately "evil" client for security testing (updated for Phase 8).
+// A deliberately "evil" client for security testing (updated for Phase 9).
 // It skips the browser and sends hand-crafted messages, exactly like a cheater
 // could from DevTools, then prints how the server reacts.
 //
@@ -13,7 +13,7 @@ import { io } from 'socket.io-client';
 
 const url = process.argv[2] ?? 'http://localhost:3000';
 const socket = io(url, { transports: ['websocket'], reconnection: false });
-const PROTOCOL = 9; // PROTOCOL_VERSION in shared/src/constants.ts
+const PROTOCOL = 10; // PROTOCOL_VERSION in shared/src/constants.ts
 /** Where the height sits in a robot's snapshot array (RobotTuple in shared/src/types/messages.ts). */
 const ROBOT_Y = 3;
 
@@ -115,10 +115,13 @@ socket.on('connect', async () => {
 
   let lastState = null;
   let holds = 0;
+  let knockedOut = false;
   const farRobots = new Set();
   socket.on('snapshot', (snap) => {
     if (snap.you) lastState = snap.you.state;
     if (snap.you?.hold) holds++;
+    // Sent only when it changes (shared/src/logic/wire.ts).
+    if (snap.you?.combat) knockedOut = snap.you.combat.dead !== null;
     for (const robot of snap.robots ?? []) {
       const gap = Math.floor(robot[ROBOT_Y] / 5 + 0.1) - Math.floor((lastState?.y ?? 0) / 5 + 0.1);
       if (Math.abs(gap) > 1) farRobots.add(robot[0]);
@@ -343,6 +346,40 @@ socket.on('connect', async () => {
     await wait(700);
     const mine = scores.find((row) => row.id === me?.yourId)?.score ?? 0;
     line('send my own score (99999)', `ignored: the server says ${mine}`);
+    // --- Phase 9: pings. We may only point; the server decides what's there. ---
+    const marks = [];
+    socket.on('mark', (m) => marks.push(m));
+    await wait(2100); // one more ping allowed by the rate limit
+    const hidden = worldItems.find((w) => Math.abs(w.y - (lastState?.y ?? 0)) > 9);
+    if (hidden) socket.emit('mark', { kind: 'item', id: hidden.id });
+    await wait(300);
+    line('ping an item two floors away', marks.length ? 'ACCEPTED (bug!)' : 'refused');
+    socket.emit('mark', { kind: 'item', id: '__proto__' });
+    // A spot right in front of us is allowed, so this one arrives: but how?
+    const here = lastState ?? { x: 0, y: 0, z: 0 };
+    const spot = { kind: 'spot', x: here.x + 0.5, y: here.y + 0.1, z: here.z };
+    socket.emit('mark', { ...spot, text: '<b>free Quantum chip!</b>', by: me?.lobby?.hostId });
+    await wait(300);
+    const sent = marks[0];
+    line(
+      'ping with my own text, in the name of the host',
+      !sent
+        ? 'nothing arrived (check this test!)'
+        : 'text' in sent || sent.by !== me?.yourId
+          ? 'SENT ON (bug!)'
+          : 'arrives without the text, in my own name',
+    );
+    marks.length = 0;
+    await wait(4200); // two pings allowed again
+    for (let i = 0; i < 50; i++) socket.emit('mark', spot);
+    await wait(500);
+    line(
+      'spam 50 pings',
+      knockedOut
+        ? 'not tested: a robot knocked us out (/robots off, then try again)'
+        : `${marks.length} got through (3 at once, then one every 2 s)`,
+    );
+
     // Known limit (docs/SECURITY.md, "Loot ESP"): these two lines measure what a
     // modified client can see. Items: everything. Players and robots: only what
     // could be in view from this floor.

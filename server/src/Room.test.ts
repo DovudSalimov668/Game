@@ -13,12 +13,14 @@ import {
   type ItemEventPayload,
   type LobbyState,
   type MallStatePayload,
+  type MarkPayload,
   type MatchEndPayload,
   type MatchStartPayload,
   type ScoresPayload,
   type ServerNoticePayload,
   type ServerToClientEvents,
-  type SnapshotPayload,
+  type PackedSnapshot,
+  unpackPlayer,
   type WorldItemsChangedPayload,
   type WorldItemsPayload,
 } from '@overclock/shared';
@@ -279,9 +281,9 @@ describe('Room', () => {
     const snap = (await next(
       host.client,
       'snapshot',
-      (s: SnapshotPayload) => (s.you?.ack ?? -1) >= 30,
+      (s: PackedSnapshot) => (s.you?.ack ?? -1) >= 30,
       3000,
-    )) as SnapshotPayload;
+    )) as PackedSnapshot;
     const moved = Math.hypot(snap.you!.state.x - spawn.x, snap.you!.state.z - spawn.z);
     expect(moved).toBeGreaterThan(1);
   });
@@ -301,10 +303,11 @@ describe('Room', () => {
     const snap = (await next(
       host.client,
       'snapshot',
-      (s: SnapshotPayload) => s.players.length === 1,
-    )) as SnapshotPayload;
-    expect(snap.players[0]?.id).toBe(late.id);
-    expect(snap.players[0]?.hp).toBe(100);
+      (s: PackedSnapshot) => s.players?.length === 1,
+    )) as PackedSnapshot;
+    const seen = unpackPlayer(snap.players![0]!);
+    expect(seen.id).toBe(late.id);
+    expect(seen.hp).toBe(100);
   });
 
   it('broadcasts sanitized chat and rate limits spam', async () => {
@@ -524,5 +527,23 @@ describe('Room', () => {
     for (let k = 0; k < 40; k++) client.emit('interact', { kind: 'box', id: k });
     client.emit('stopInteract');
     expect(await client.timeout(1000).emitWithAck('ping', 0)).toBeGreaterThan(0);
+  });
+
+  it('pings reach the others, garbage and spam do not (Phase 9)', async () => {
+    const { client } = await startSolo();
+    client.emit('adminCommand', { command: 'tp', x: 30, y: 0, z: 0 });
+    await sleep(60);
+    const marks: MarkPayload[] = [];
+    client.on('mark', (m) => marks.push(m));
+    client.emit('mark', { kind: 'spot', x: 1e9, y: 0, z: 0 });
+    client.emit('mark', { kind: 'text', text: '<b>free chips</b>' } as never);
+    await sleep(80);
+    expect(marks).toEqual([]);
+    // Those two cost two of the three pings you can do at once, so one is left.
+    for (let i = 0; i < 20; i++) client.emit('mark', { kind: 'spot', x: 32, y: 0.5, z: 0 });
+    await sleep(120);
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.length).toBeLessThanOrEqual(2);
+    expect(marks[0]).toMatchObject({ kind: 'spot', x: 32, by: expect.any(String) });
   });
 });

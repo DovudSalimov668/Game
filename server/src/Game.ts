@@ -72,6 +72,12 @@ import {
   type FusionEventPayload,
   type ItemInstance,
   type JackpotPayload,
+  MARK,
+  robotCenterY,
+  type Box,
+  type MarkPayload,
+  type MarkTarget,
+  type Solid,
   type Workbench,
   type InputCommand,
   type Inventory,
@@ -133,6 +139,11 @@ export interface GamePlayer {
 export type ItemResult = { ok: true } | { ok: false; reason: string; quiet?: boolean };
 
 /** Things the Room has to send out after a tick or an action. */
+/** You can see (and ping) through shop windows. */
+function isGlass(box: Box): boolean {
+  return (box as Partial<Solid>).material === 'glass';
+}
+
 export interface GameEvents {
   /** Players whose backpack changed (they get a fresh `inventory` message). */
   inventories: string[];
@@ -146,6 +157,8 @@ export interface GameEvents {
   announcements: AnnouncePayload[];
   mallState: MallStatePayload | null;
   notices: { playerId: string; message: string }[];
+  /** Phase 9: pings, for everyone in the match. */
+  marks: MarkPayload[];
 }
 
 /** Server-side lookups the Game needs from the Room (names for announcements). */
@@ -201,6 +214,9 @@ export class Game implements CombatHost, RobotHost {
   /** Next line of PA_CALLS to read out. */
   private nextCall = 0;
   private readonly players = new Map<string, GamePlayer>();
+  /** Phase 9: pings since the last drain. */
+  private marks: MarkPayload[] = [];
+  private nextMarkId = 1;
   /** Random source for spawns, loot and combat spread (tests pass a seeded one). */
   readonly random: () => number;
   /** Item rolls. Seeded from `random`, so tests can make them repeatable. */
@@ -568,6 +584,67 @@ export class Game implements CombatHost, RobotHost {
       const call = PA_CALLS[this.nextCall++]!;
       // Skipped far past it (the /time cheat)? Then stay quiet.
       if (left > call.at - 3000) this.announce(call.text, call.at > 60_000 ? 'info' : 'warning');
+    }
+  }
+
+  /**
+   * Phase 9: a ping (middle mouse). The client says what it points at; WE look
+   * up where that is and what it's called, and only if this player could see
+   * it: near enough, a shared floor, and nothing solid in between.
+   */
+  mark(id: string, target: MarkTarget): ItemResult {
+    const player = this.players.get(id);
+    if (!player || player.combat.dead)
+      return { ok: false, reason: 'You are knocked out.', quiet: true };
+    const found = this.markedThing(id, target);
+    if (!found) return { ok: false, reason: 'Nothing there.', quiet: true };
+    const s = player.state;
+    const eye = s.y + eyeHeight(s);
+    const dx = found.x - s.x;
+    const dy = found.y - eye;
+    const dz = found.z - s.z;
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance > MARK.RANGE) return { ok: false, reason: 'Too far away.', quiet: true };
+    const free = raycastBoxes(this.world, s.x, eye, s.z, dx, dy, dz, distance, isGlass);
+    if (free < distance - MARK.SIGHT_SLACK || !canShareView(this.layout, s, found))
+      return { ok: false, reason: 'You can not see that.', quiet: true };
+    this.marks.push({
+      id: this.nextMarkId++,
+      by: id,
+      kind: target.kind,
+      ...found,
+      until: this.now + MARK.SECONDS * 1000,
+    });
+    return { ok: true };
+  }
+
+  /** Where a pinged thing really is, or null if it doesn't exist (any more). */
+  private markedThing(
+    by: string,
+    target: MarkTarget,
+  ): Pick<MarkPayload, 'x' | 'y' | 'z' | 'what' | 'tier'> | null {
+    const r2 = (value: number) => Math.round(value * 100) / 100;
+    switch (target.kind) {
+      case 'item': {
+        const w = this.loot.get(target.id);
+        if (!w) return null;
+        const { defId, tier } = w.item;
+        return { x: w.x, y: w.y + 0.15, z: w.z, what: defId, tier };
+      }
+      case 'robot': {
+        const robot = this.robots.find(target.id);
+        if (!robot || robot.hp <= 0) return null;
+        const { x, y, z } = robot.move;
+        return { x: r2(x), y: r2(robotCenterY(robot.kind, y)), z: r2(z), what: robot.kind };
+      }
+      case 'player': {
+        const other = this.players.get(target.id);
+        if (!other || target.id === by || other.combat.dead) return null;
+        const { x, y, z } = other.state;
+        return { x: r2(x), y: r2(y + 1), z: r2(z), what: target.id };
+      }
+      case 'spot':
+        return { x: r2(target.x), y: r2(target.y), z: r2(target.z) };
     }
   }
 
@@ -1081,10 +1158,12 @@ export class Game implements CombatHost, RobotHost {
       announcements: this.announcements,
       mallState: this.mallStateChanged ? this.mallState() : null,
       notices: this.notices,
+      marks: this.marks,
     };
     this.mallStateChanged = false;
     this.announcements = [];
     this.notices = [];
+    this.marks = [];
     this.dirtyInventories.clear();
     this.itemEvents = [];
     this.fusionEvents = [];

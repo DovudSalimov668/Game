@@ -11,9 +11,8 @@ import { ITEM_MATERIAL, itemGeometry } from './worldItems';
 
 const FIST = new BoxGeometry(0.09, 0.09, 0.14);
 const SLEEVE = new BoxGeometry(0.085, 0.085, 0.3);
-/** Normal field of view, and while aiming (right mouse): a small zoom. */
-const FOV = 75;
-const AIM_FOV = 55;
+/** Aiming (right mouse) narrows the view to this share of it: a small zoom. */
+const AIM_ZOOM = 0.73;
 
 /**
  * The weapon in front of your camera in first person (a "view model"), with a
@@ -23,6 +22,8 @@ const AIM_FOV = 55;
  * itself has to be in the scene for its children to be drawn.
  */
 export class ViewModel {
+  /** Phase 9: vertical field of view from the settings, degrees. */
+  fov = 75;
   private readonly holder = new Group();
   private readonly pivot = new Group();
   /** Phase 7: your own hands in your own skin tone and sleeves. */
@@ -102,7 +103,7 @@ export class ViewModel {
   update(dt: number, speed: number, aiming: boolean, visible: boolean): void {
     this.holder.visible = visible;
     this.aimAmount += ((aiming ? 1 : 0) - this.aimAmount) * Math.min(1, dt * 12);
-    const fov = FOV + (AIM_FOV - FOV) * this.aimAmount;
+    const fov = this.fov * (1 + (AIM_ZOOM - 1) * this.aimAmount);
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

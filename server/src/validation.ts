@@ -37,6 +37,7 @@ import {
   type HelloPayload,
   type InputPayload,
   type InteractPayload,
+  type MarkTarget,
   type MatchSettings,
   type PickupPayload,
   type ProfilePayload,
@@ -220,6 +221,15 @@ export const interactSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('door'), id: z.literal(0) }),
 ]);
 
+/** Phase 9: what a ping points at. The Game checks that you could really see it. */
+const coordinate = z.number().min(-500).max(500);
+export const markSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('item'), id: z.number().int().positive().max(1e9) }),
+  z.object({ kind: z.literal('robot'), id: z.number().int().positive().max(1e9) }),
+  z.object({ kind: z.literal('player'), id: z.string().max(16) }),
+  z.object({ kind: z.literal('spot'), x: coordinate, y: coordinate, z: coordinate }),
+]);
+
 export const slotSchema = z.object({ slot: z.union([z.literal(0), z.literal(1)]) });
 
 export const readySchema = z.boolean();
@@ -252,6 +262,7 @@ export const parseAppearance = (raw: unknown): ParseResult<Appearance> =>
   parseWith(appearanceSchema, raw);
 export const parseInteract = (raw: unknown): ParseResult<InteractPayload> =>
   parseWith(interactSchema, raw);
+export const parseMark = (raw: unknown): ParseResult<MarkTarget> => parseWith(markSchema, raw);
 export const parseSettings = (raw: unknown): ParseResult<MatchSettings> =>
   parseWith(settingsSchema, raw);
 export const parseInput = (raw: unknown): ParseResult<InputPayload> => parseWith(inputSchema, raw);

@@ -30,8 +30,8 @@ interface Beam {
 
 /**
  * Effects over the Fusion Workbenches (Phase 4):
- *  - sparks fly while someone is fusing there. Everyone nearby sees them,
- *    which is the "fusing is noisy" risk until the minimap pulse arrives;
+ *  - sparks fly while someone is fusing there. Everyone nearby sees them, hears
+ *    them, and gets a pulse on the minimap: fusing is noisy (spec 8.1);
  *  - a golden beam over the bench after a jackpot, visible from anywhere in
  *    the mall (it ignores fog on purpose: now everyone knows where you are).
  * Both are additive (they only brighten) and cost one draw call each.
@@ -60,6 +60,11 @@ export class WorkbenchFx {
 
   constructor(private readonly benches: readonly Workbench[]) {
     this.root.name = 'workbench-fx';
+  }
+
+  /** Where jackpot beams stand right now: the maps show them to everyone. */
+  get beamPlaces(): readonly { x: number; y: number; z: number }[] {
+    return this.beams.map((b) => b.group.position);
   }
 
   /** Jackpot beams standing right now (for tests and F3). */

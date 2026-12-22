@@ -24,6 +24,7 @@ import {
   type Sign,
 } from '@overclock/shared';
 import { mergeBoxes, type ColoredBox } from './boxGeometry';
+import type { GraphicsQuality } from '../settings';
 import { slotAt, slotCount } from './floorSlots';
 import { createMallMaterials, type MallMaterials } from './materials';
 import {
@@ -44,6 +45,8 @@ export interface MallView {
   floors: Group[];
   /** Hides the floors you can't see from (x, y, z). Returns how many are drawn. */
   cull(x: number, y: number, z: number): number;
+  /** Phase 9: from the graphics preset. */
+  setQuality(quality: Pick<GraphicsQuality, 'shadows' | 'stockDistance'>): void;
   /** Per-frame effects (failing lights). */
   update(timeSeconds: number): void;
   /** Frees GPU memory when the mall is rebuilt with another seed. */
@@ -84,9 +87,12 @@ export function buildMallView(layout: MallLayout): MallView {
 
   // Group visible boxes by (material, floor) and merge each group into one mesh.
   const buckets = new Map<string, { material: MaterialId; floor: number; boxes: ColoredBox[] }>();
+  // Phase 9: shelves are cut into chunks like their stock (below).
+  const chunkOf = (box: ColoredBox & { material: MaterialId }) =>
+    box.material === 'shelf' ? `:${chunkKey(box.minX, box.minZ)}` : '';
   const add = (box: ColoredBox & { material: MaterialId }) => {
     const floor = slotOf(box.minY);
-    const key = `${box.material}:${floor}`;
+    const key = `${box.material}:${floor}${chunkOf(box)}`;
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = { material: box.material, floor, boxes: [] };
@@ -150,6 +156,10 @@ export function buildMallView(layout: MallLayout): MallView {
     maxZ: atrium.maxZ,
   });
 
+  /** Shelves and what's on them, in pieces that can be skipped. */
+  const stock: { mesh: Mesh; floor: number }[] = [];
+  /** What can cast a shadow, by floor. Only your own floor does (High preset). */
+  const casters: { mesh: Mesh; slot: number }[] = [];
   for (const bucket of buckets.values()) {
     // Floors tile every 2 m; other surfaces repeat their subtle grain every 3 m.
     const uvScale = bucket.material === 'floor' ? 2 : 3;
@@ -161,19 +171,23 @@ export function buildMallView(layout: MallLayout): MallView {
     mesh.name = `${bucket.material}@${bucket.floor}`;
     // Glass and water are see-through: draw them after the opaque world.
     if (bucket.material === 'glass' || bucket.material === 'water') mesh.renderOrder = 1;
+    mesh.receiveShadow = true;
+    // Slabs don't cast: the ceiling would put the whole floor in the shade.
+    if (!NO_SHADOW.has(bucket.material)) casters.push({ mesh, slot: bucket.floor });
     floors[bucket.floor]!.add(mesh);
+    if (bucket.material === 'shelf') stock.push({ mesh, floor: bucket.floor + layout.minFloor });
   }
 
   // Store floors and light pools: one mesh of each per floor. Shelf stock is
   // most of the mall's triangles, so it comes in chunks that can be skipped.
   const productGeometry = openBox();
-  const stock: { mesh: InstancedMesh; floor: number }[] = [];
   for (let floor = 0; floor < floorCount; floor++) {
     const group = floors[floor]!;
     const overlays = details.overlays[floor]!;
     if (overlays.length > 0) {
       const mesh = new Mesh(quadGeometry(overlays, 'tiles'), materials.storeFloor);
       mesh.name = `store-floors@${floor}`;
+      mesh.receiveShadow = true;
       group.add(mesh);
     }
     const glows = details.glows[floor]!;
@@ -225,6 +239,8 @@ export function buildMallView(layout: MallLayout): MallView {
   skylight.position.set((atrium.minX + atrium.maxX) / 2, skyY, (atrium.minZ + atrium.maxZ) / 2);
   floors[floorCount - 1]!.add(skylight);
 
+  let realShadows = false;
+  let stockDistance = Infinity;
   return {
     root,
     floors,
@@ -240,8 +256,21 @@ export function buildMallView(layout: MallLayout): MallView {
         group.visible = near || (view && floor >= 0);
         if (group.visible) drawn++;
       });
-      for (const { mesh, floor } of stock) mesh.visible = seesStock(floor, layout, x, y, z);
+      for (const { mesh, floor } of stock) {
+        const ball =
+          mesh instanceof InstancedMesh ? mesh.boundingSphere! : mesh.geometry.boundingSphere!;
+        const away = Math.hypot(ball.center.x - x, ball.center.z - z) - ball.radius;
+        // On other floors you only look into the shops right across the atrium.
+        const reach = floor === mine ? stockDistance : Math.min(stockDistance, OTHER_FLOOR_STOCK);
+        mesh.visible = away < reach && seesStock(floor, layout, x, y, z);
+      }
+      const mySlot = mine - layout.minFloor;
+      for (const { mesh, slot } of casters) mesh.castShadow = realShadows && slot === mySlot;
       return drawn;
+    },
+    setQuality(quality) {
+      realShadows = quality.shadows === 'real';
+      stockDistance = quality.stockDistance;
     },
     update(time) {
       flicker.update(time);
@@ -277,10 +306,15 @@ export function buildMallView(layout: MallLayout): MallView {
   };
 }
 
+/** Materials that never cast a shadow: slabs and ceilings, glass, water, lamps. */
+const NO_SHADOW: ReadonlySet<MaterialId> = new Set(['floor', 'glass', 'water', 'light']);
+
 /** From this far away you can still see other floors through the atrium opening (metres). */
 const ATRIUM_VIEW = 30;
 /** The shelves inside other floors' shops only from close to it: the storefronts hide them. */
 const ATRIUM_STOCK_VIEW = 6;
+/** ...and only the ones this near, metres (measured from the edge of a chunk). */
+const OTHER_FLOOR_STOCK = 16;
 
 /**
  * Flat quads lying on the floor, merged into one geometry.
@@ -333,6 +367,8 @@ function openBox(): BoxGeometry {
   return box;
 }
 
+const chunkKey = (x: number, z: number) => `${Math.floor(x / CHUNK)}:${z < 0 ? 'n' : 's'}`;
+
 /** Shelf stock is cut into pieces this long, north and south of the concourse separately (metres). */
 const CHUNK = 35;
 
@@ -344,7 +380,7 @@ const CHUNK = 35;
 export function stockChunks(products: readonly ProductBox[]): ProductBox[][] {
   const chunks = new Map<string, ProductBox[]>();
   for (const p of products) {
-    const key = `${Math.floor(p.x / CHUNK)}:${p.z < 0 ? 'n' : 's'}`;
+    const key = chunkKey(p.x, p.z);
     const chunk = chunks.get(key);
     if (chunk) chunk.push(p);
     else chunks.set(key, [p]);

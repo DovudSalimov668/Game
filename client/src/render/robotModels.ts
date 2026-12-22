@@ -155,7 +155,8 @@ function mesh(
   mat: ConstructorParameters<typeof Mesh>[1],
 ): Mesh {
   const m = new Mesh(geo, mat);
-  m.castShadow = false;
+  // Only used by the High preset's shadow light. See-through parts don't cast.
+  m.castShadow = !Array.isArray(mat) && mat?.transparent !== true;
   m.receiveShadow = false;
   return m;
 }
