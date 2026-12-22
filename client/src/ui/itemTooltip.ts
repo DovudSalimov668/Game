@@ -101,7 +101,7 @@ export function behaviorText(item: ItemInstance): string {
     const g = gadgetBehavior(item.defId);
     const text: Record<string, string> = {
       throw: 'Thrown grenade',
-      scan: 'Marks enemies near you through walls',
+      scan: 'Marks enemies and rare loot near you through walls',
       decoy: 'Puts a fake you in front of you',
       turret: 'Places a turret that shoots enemies',
       blink: 'Teleports you forward',

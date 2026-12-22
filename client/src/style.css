@@ -1967,6 +1967,13 @@ kbd {
   box-shadow: 0 0 8px #22d3ee;
 }
 
+.scan-mark.loot {
+  width: 9px;
+  height: 9px;
+  border-color: var(--mark);
+  box-shadow: 0 0 6px var(--mark);
+}
+
 #hud-killfeed {
   /* Top left (Phase 8): the middle has the timer, location and score now. */
   position: absolute;

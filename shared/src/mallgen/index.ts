@@ -3,6 +3,7 @@ import type { MallLayout } from './types';
 
 export * from './generateMall';
 export * from './elevator';
+export { INFO_BOARD } from './furniture';
 export { floorLabel } from './vertical';
 export { SEALED_BOX } from './builder';
 export * from './places';

@@ -26,6 +26,7 @@ import {
 import { mergeBoxes, type ColoredBox } from './boxGeometry';
 import type { GraphicsQuality } from '../settings';
 import { slotAt, slotCount } from './floorSlots';
+import { buildInfoBoards } from './infoBoards';
 import { createMallMaterials, type MallMaterials } from './materials';
 import {
   buildMallDetails,
@@ -230,6 +231,10 @@ export function buildMallView(layout: MallLayout): MallView {
     }
   }
 
+  // Phase 10: the maps on the "you are here" boards.
+  const boards = buildInfoBoards(layout);
+  for (const { floor, mesh } of boards) floors[floor - layout.minFloor]!.add(mesh);
+
   // The night sky, at the top of the skylight shaft.
   const skylight = new Mesh(
     new PlaneGeometry(atrium.maxX - atrium.minX, atrium.maxZ - atrium.minZ),
@@ -293,6 +298,7 @@ export function buildMallView(layout: MallLayout): MallView {
         materials.products,
         materials.panelInstanced,
         materials.shapes,
+        ...boards.map((b) => b.mesh.material),
       ]);
       const maps = new Set<{ dispose(): void }>();
       for (const material of all) {

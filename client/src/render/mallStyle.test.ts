@@ -21,6 +21,7 @@ const STYLED = new Set([
   'table',
   'seat',
   'sealedbox',
+  'infoboard',
 ]);
 
 describe('mall style (Phase 3.1 decoration)', () => {

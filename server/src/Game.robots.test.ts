@@ -496,3 +496,30 @@ describe('robot cheats', () => {
     expect(game.robots.count).toBe(before + 1);
   });
 });
+
+describe('fusing is noisy (spec 8.1, Phase 10)', () => {
+  /** A vacuum 14 m from a workbench, out of its own sight range. */
+  function fuseNear(fusing: boolean) {
+    const game = emptyGame();
+    game.addPlayer('p1');
+    const bench = game.layout.workbenches[1]!;
+    place(game, 'p1', bench.x, bench.maxZ + 0.7);
+    const vacuum = robotAt(game, 'vacuum', bench.x + 14, bench.z + 1);
+    for (const id of ['cpu', 'gpu']) game.give('p1', id, 2, 1);
+    const before = Math.hypot(vacuum.move.x - bench.x, vacuum.move.z - bench.z);
+    if (fusing) {
+      const uids = game.getPlayer('p1')!.inventory.items.map((i) => i.uid);
+      expect(game.startFusion('p1', bench.id, uids).ok).toBe(true);
+    }
+    run(game, 2.5);
+    return before - Math.hypot(vacuum.move.x - bench.x, vacuum.move.z - bench.z);
+  }
+
+  it('a robot nearby comes to look', () => {
+    expect(fuseNear(true)).toBeGreaterThan(4);
+  });
+
+  it('and does not without the noise', () => {
+    expect(fuseNear(false)).toBeLessThan(3);
+  });
+});

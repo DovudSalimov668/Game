@@ -13,7 +13,7 @@ import { io } from 'socket.io-client';
 
 const url = process.argv[2] ?? 'http://localhost:3000';
 const socket = io(url, { transports: ['websocket'], reconnection: false });
-const PROTOCOL = 10; // PROTOCOL_VERSION in shared/src/constants.ts
+const PROTOCOL = 11; // PROTOCOL_VERSION in shared/src/constants.ts
 /** Where the height sits in a robot's snapshot array (RobotTuple in shared/src/types/messages.ts). */
 const ROBOT_Y = 3;
 

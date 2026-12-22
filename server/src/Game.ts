@@ -848,6 +848,8 @@ export class Game implements CombatHost, RobotHost {
     const durationMs = Math.round(fusionChannelSeconds(parts) * 1000);
     player.hold = null;
     player.fusion = { benchId, uids: [...uids], endsAt: this.now + durationMs };
+    // Sparks and humming: robots nearby come to look (spec 8.1).
+    this.noise(bench.x, bench.minY, bench.z, ROBOT_AI.noise.fusion);
     this.fusionEvents.push({
       playerId: id,
       payload: {

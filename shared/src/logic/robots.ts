@@ -142,6 +142,8 @@ export interface RobotAiConfig {
     readonly explosion: number;
     readonly sprint: number;
     readonly alarm: number;
+    /** Phase 10: a workbench at work (spec 8.1: fusing is a risk). */
+    readonly fusion: number;
   };
 }
 

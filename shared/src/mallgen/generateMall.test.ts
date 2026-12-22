@@ -207,7 +207,9 @@ describe('Fusion Workbenches (Phase 4)', () => {
     const world = buildCollisionWorld(mall);
     expect(mall.workbenches.filter((b) => b.place === 'atrium')).toHaveLength(2);
     const repairShops = mall.stores.filter((s) => s.zone === 'repair');
-    expect(mall.workbenches).toHaveLength(2 + repairShops.length);
+    // Phase 10: and one in the basement warehouse (spec 8.1).
+    expect(mall.workbenches.filter((b) => b.place === 'warehouse')).toHaveLength(1);
+    expect(mall.workbenches).toHaveLength(2 + repairShops.length + 1);
     for (const bench of mall.workbenches) {
       // Nothing else overlaps the table (except the floor slab under it).
       for (const box of mall.solids) {

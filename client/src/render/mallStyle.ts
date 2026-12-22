@@ -326,6 +326,17 @@ function addStores(
       y0 + 3.18,
       backZ + inward * 0.03,
     );
+    // The roll-down shutter over the door (spec 6.1). The mall is closed, but
+    // somebody rolled them up tonight: a drum with the last slats hanging out.
+    const frontZ = store.side === 'north' ? store.minZ : store.maxZ;
+    const top = y0 + 3.2;
+    const [x0, x1] = [store.doorMinX - 0.05, store.doorMaxX + 0.05];
+    box('metal', '#6d7588', x0, top - 0.32, frontZ - inward * 0.1, x1, top, frontZ - inward * 0.42);
+    for (let k = 0; k < 4; k++) {
+      const y = top - 0.4 - k * 0.09;
+      const color = k === 3 ? '#4a5164' : k % 2 ? '#8d95a8' : '#7b8396';
+      box('metal', color, x0, y, frontZ - inward * 0.12, x1, y + 0.08, frontZ - inward * 0.15);
+    }
     // A soft colored glow on the floor under the back-wall neon.
     glow(
       y0 + 0.012,

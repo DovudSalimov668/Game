@@ -33,7 +33,9 @@ export type SolidKind =
   | 'tapchan'
   | 'table'
   | 'seat'
-  | 'locker';
+  | 'locker'
+  // Phase 10
+  | 'infoboard';
 
 /** How a box is drawn. The client maps each id to one Three.js material. */
 export type MaterialId =
@@ -203,6 +205,15 @@ export interface Workbench extends Box {
   readonly place: string;
 }
 
+/** Phase 10: a standing "you are here" board with the map of its floor. */
+export interface InfoBoard {
+  readonly floor: number;
+  readonly x: number;
+  /** The floor it stands on. */
+  readonly y: number;
+  readonly z: number;
+}
+
 export interface MallLayout {
   readonly seed: string;
   readonly width: number;
@@ -229,4 +240,5 @@ export interface MallLayout {
   readonly secretDoor: SecretDoor;
   /** Hanging direction signs ("UP · FLOOR 2"). */
   readonly wayfinding: readonly Sign[];
+  readonly infoBoards: readonly InfoBoard[];
 }

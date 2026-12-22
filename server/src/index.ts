@@ -7,7 +7,10 @@ import {
   DEV_CLIENT_PORT,
   GAME_TITLE,
   PROTOCOL_VERSION,
+  validateCombatData,
+  validateFusionData,
   validateItemData,
+  validateRobotData,
 } from '@overclock/shared';
 import express from 'express';
 import qrcode from 'qrcode-terminal';
@@ -22,11 +25,16 @@ const isDev = process.argv.includes('--dev');
 const port = parsePort(process.env.PORT, DEFAULT_SERVER_PORT);
 const mallSeed = parseMallSeed(process.env.MALL_SEED);
 
-// A typo in parts.json or lootTables.json should stop the server with a clear
-// message, not cause strange bugs in the middle of a match.
-const dataProblems = validateItemData();
+// A typo in one of the JSON files should stop the server with a clear message,
+// not cause strange bugs in the middle of a match (see docs/CONTENT.md).
+const dataProblems = [
+  ...validateItemData(),
+  ...validateFusionData(),
+  ...validateCombatData(),
+  ...validateRobotData(),
+];
 if (dataProblems.length > 0) {
-  console.error('Item data has problems (fix the JSON files in shared/src/data):');
+  console.error('The game data has problems (fix the JSON files in shared/src/data):');
   for (const problem of dataProblems) console.error(`  - ${problem}`);
   process.exit(1);
 }

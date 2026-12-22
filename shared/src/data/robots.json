@@ -279,7 +279,8 @@
       "melee": 12,
       "explosion": 40,
       "sprint": 9,
-      "alarm": 26
+      "alarm": 26,
+      "fusion": 24
     }
   }
 }

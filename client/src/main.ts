@@ -12,6 +12,7 @@ import {
   nearestInteractable,
   placeAt,
   ROBOT_DEFS,
+  rarityOf,
   raycastBoxes,
   robotCenterY,
   ROBOT_KINDS,
@@ -1409,12 +1410,17 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   if (m.combat && m.status) {
     combatHud.update(m.combat, m.status, eq, serverNow);
     const scan = m.combat.scan && m.combat.scan.until > serverNow ? m.combat.scan : null;
-    const marks: { x: number; y: number; z: number }[] = [];
+    const marks: { x: number; y: number; z: number; color?: string }[] = [];
     if (scan) {
       for (const remote of m.remotes.values()) {
         const p = remote.model.root.position;
         if (!remote.dead && Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) <= scan.radius)
           marks.push(p);
+      }
+      // Spec 8.2: the scanner shows loot through walls too, from Overclocked up.
+      for (const { x, y, z, item } of m.items.all()) {
+        if (item.tier < 3 || Math.hypot(x - s.x, y - s.y, z - s.z) > scan.radius) continue;
+        marks.push({ x, y, z, color: rarityOf(item.tier).color });
       }
     }
     combatHud.frame(frameDt, view.camera, input.yaw, marks);

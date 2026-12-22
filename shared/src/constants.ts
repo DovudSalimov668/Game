@@ -9,9 +9,10 @@ export const GAME_TITLE = 'Overclock Mall';
 /**
  * Bump this whenever the message format changes. An old browser tab that is
  * still open after you update the server then gets a clear "please refresh"
- * error instead of strange bugs caused by mismatched messages.
+ * error instead of strange bugs caused by mismatched messages. The same goes for
+ * the mall generator: both sides must build the identical mall from a seed.
  */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** Mall seed used when the host doesn't choose one (Phase 2 adds a lobby picker). */
 export const DEFAULT_MALL_SEED = 'overclock';

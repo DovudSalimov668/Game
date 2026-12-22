@@ -1,4 +1,10 @@
-import { rampHeightAt, STORE_ZONES, type MallLayout, type Solid } from '@overclock/shared';
+import {
+  INFO_BOARD,
+  rampHeightAt,
+  STORE_ZONES,
+  type MallLayout,
+  type Solid,
+} from '@overclock/shared';
 import {
   BufferAttribute,
   Color,
@@ -64,6 +70,7 @@ const DRAW: Partial<Record<Solid['kind'], (s: Solid, t: Tools) => void>> = {
   table,
   seat: table,
   sealedbox,
+  infoboard,
 };
 
 /** Floor colors of the areas, parking lines, and the yellow lanes of the warehouse. */
@@ -479,6 +486,19 @@ function tapchan(s: Solid, { box, glow }: Tools): void {
     box('wood', color, x, maxY, maxZ - 0.55, x + 0.45, maxY + 0.13, maxZ - 0.15);
   }
   glow(y + 0.013, (minX + maxX) / 2, (minZ + maxZ) / 2, 5, 4.4, dim('#ffb347', 0.12));
+}
+
+/** A standing board: two posts, a frame with a neon edge. The map on it: infoBoards.ts. */
+function infoboard(s: Solid, { box, glow }: Tools): void {
+  const { minX, maxX, minY: y, minZ, maxZ, maxY } = s;
+  const bottom = y + INFO_BOARD.BOTTOM;
+  for (const x of [minX + 0.15, maxX - 0.27]) {
+    box('metal', '#5a6270', x, y, minZ + 0.02, x + 0.12, bottom, maxZ - 0.02);
+    box('metal', '#5a6270', x - 0.12, y, minZ - 0.14, x + 0.24, y + 0.04, maxZ + 0.14);
+  }
+  box('dark', '#1d2130', minX, bottom, minZ, maxX, maxY, maxZ);
+  box('light', '#4fd1ff', minX, maxY - 0.03, minZ - 0.01, maxX, maxY, maxZ + 0.01);
+  glow(y + 0.013, (minX + maxX) / 2, (minZ + maxZ) / 2, 3.4, 2.6, dim('#4fd1ff', 0.14));
 }
 
 /** Tables, benches and the low tea tables: a wooden top on legs, with a pale runner on the tables. */

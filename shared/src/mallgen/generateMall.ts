@@ -12,6 +12,7 @@ import { buildBasement } from './basement';
 import { MallBuilder, SEALED_BOX, shuffled } from './builder';
 import { MALL } from './config';
 import { buildFoodCourt } from './foodCourt';
+import { addInfoBoards, basementBenchSpot } from './furniture';
 import type {
   LootSpot,
   LootZoneId,
@@ -624,6 +625,11 @@ export function generateMall(seed: string): MallLayout {
       Math.max(zA, zB),
     );
   }
+  // Phase 10: one more in the basement (spec 8.1), and the info boards. Last, so
+  // the ids of the older benches stay the same.
+  const spot = basementBenchSpot(b);
+  if (spot) addWorkbench('warehouse', M.MIN_FLOOR, spot.minX, spot.minZ, spot.maxX, spot.maxZ);
+  const infoBoards = addInfoBoards(b);
 
   return {
     seed,
@@ -647,6 +653,7 @@ export function generateMall(seed: string): MallLayout {
     sealedBoxes: b.sealedBoxes,
     secretDoor,
     wayfinding: b.wayfinding,
+    infoBoards,
   };
 }
 

@@ -296,7 +296,7 @@ export class CombatHud {
     dt: number,
     camera: PerspectiveCamera,
     yaw: number,
-    scanTargets: readonly { x: number; y: number; z: number }[],
+    scanTargets: readonly { x: number; y: number; z: number; color?: string }[],
   ): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -339,9 +339,10 @@ export class CombatHud {
     }
     const marks: HTMLElement[] = [];
     for (const t of scanTargets) {
-      this.projected.set(t.x, t.y + 1.1, t.z).project(camera);
+      this.projected.set(t.x, t.y + (t.color ? 0.2 : 1.1), t.z).project(camera);
       if (this.projected.z > 1) continue;
-      const mark = el('div', 'scan-mark');
+      const mark = el('div', t.color ? 'scan-mark loot' : 'scan-mark');
+      if (t.color) mark.style.setProperty('--mark', t.color);
       mark.style.transform = `translate(${((this.projected.x + 1) / 2) * w}px, ${((1 - this.projected.y) / 2) * h}px) translate(-50%, -50%)`;
       marks.push(mark);
     }
