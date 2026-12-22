@@ -5,7 +5,7 @@ A 3D first/third-person **LAN multiplayer** scavenger-crafting-combat game for t
 fuse them into random weapons and gadgets, eat samsa and chocolate milk, and fight robots and each
 other.
 
-> **Status: Phase 8** (the full mall and the Mall Mayhem mode). The mall has four floors and a
+> **Status: Phase 9** (polish: settings, sound, maps, pings). The mall has four floors and a
 > basement with 69 stores, a Central Asian food court, a parking garage and a warehouse, connected by
 > escalators, stairs and elevators. You design your own character, pick up parts and food (E), carry
 > them in a 30 kg backpack (Tab) and eat for buffs. At a Fusion Workbench (F) any 2-4 parts fuse into
@@ -99,20 +99,25 @@ and 10 or 25 for finding a Prototype or Quantum part.
 | E (hold)         | Open a sealed box; use the keycard on the secret door                     |
 | Left mouse       | Attack (no weapon = fists)                                                |
 | Right mouse      | Aim: zoom, less spread, slower walk                                       |
+| Middle mouse     | Ping what you look at: everyone sees it for 10 seconds                    |
 | Wheel / X        | Switch weapon                                                             |
 | R                | Vent weapon heat                                                          |
 | G / T            | Use gadget 1 / gadget 2                                                   |
 | Space in the air | Hover pack / Solar Wings                                                  |
 | Tab              | Backpack and equipment (double-click gear to equip)                       |
 | F                | Fusion Workbench (when you stand next to one)                             |
+| M                | Full map: wheel changes the floor, a click sets your private marker       |
 | J                | Collection log                                                            |
 | 1-5              | Eat/drink the food on that hotbar slot                                    |
 | Q                | Drop one of the selected hotbar item (or the hovered one in the backpack) |
 | V                | First person / third person (over the shoulder)                           |
 | ` (hold)         | Scoreboard. Shift+Tab works too.                                          |
 | Enter            | Chat (Enter sends, Esc cancels)                                           |
-| F3               | Debug overlay (FPS, draw calls, position, seed, ping)                     |
-| Esc              | Release the mouse                                                         |
+| F3               | Debug overlay (FPS, script time, draw calls, position, seed, ping)        |
+| Esc              | Release the mouse; the pause screen has the settings                      |
+
+**Settings** (in the lobby and on the pause screen): graphics Low, Medium or High, field of view, mouse
+speed, volumes, and every key in the table above except Esc and F3. They're saved in your browser.
 
 **Mall seed.** Every player gets the same mall because the server sends only a seed. The host
 picks it in the lobby (the lobby background is a live preview). `$env:MALL_SEED="dushanbe"; npm start`
@@ -180,6 +185,8 @@ Full LAN troubleshooting comes in Phase 10. The most common problems:
 | "Port 3000 is already in use"                        | Old server still running                      | The error message prints the exact commands to find and stop it.                                                                                       |
 | Status says "Version mismatch"                       | Old browser tab after an update               | Refresh with `Ctrl+F5`.                                                                                                                                |
 | `/give` says "Test cheats are off"                   | Cheats are off in a normal `npm run host`     | `$env:OVERCLOCK_CHEATS = "1"` then `npm run host` (this window only), or use `npm run dev`.                                                            |
+| Low FPS                                              | Weak or wrong graphics card                   | Settings → **Low**. Laptops with two graphics cards: Windows Settings → Display → Graphics → your browser → High performance.                          |
+| No sound                                             | Browsers wait for a click                     | Click into the page once, then check the volumes in the settings.                                                                                      |
 | No robots in the mall                                | Someone typed the `/robots off` test cheat    | `/robots on` (host, cheats on).                                                                                                                        |
 | Transport stuck on "polling"                         | Something blocks WebSockets (proxy/antivirus) | Still works, just slower. Try another network.                                                                                                         |
 

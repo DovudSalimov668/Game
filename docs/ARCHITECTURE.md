@@ -179,7 +179,8 @@ two steps, so motion stays smooth on any monitor.
 | Meshes grouped per floor, shelf stock in 35 m pieces                          | `mallBuilder.ts`                   | Phase 8: 739,000 → 336,000 triangles in the busiest view  |
 
 Press **F3** in the game to see draw calls and triangles live. Phase 1 had about 30 calls and 16k
-triangles; the full mall of Phase 8 has 105-163 calls and 230k-336k triangles.
+triangles; the full mall of Phase 8 has 105-163 calls and 230k-336k triangles. After the
+performance pass of Phase 9 it's 63-160 calls and 59k-195k triangles in the same kind of places.
 
 ## Phase 2: multiplayer
 
@@ -393,7 +394,33 @@ localStorage ─ repairAppearance() ─► profile ─ hello / customizeUpdate �
 - `canvasStage.ts` draws a small 3D scene onto a normal canvas with the game's own renderer. The lobby
   character and the podium share it.
 
+## Phase 9: polish
+
+```text
+ localStorage ─► SettingsStore ─ watch() ─┬─► sceneSetup.setQuality, mallBuilder.setQuality, BlobShadows, Particles
+                    ▲                     ├─► PlayerInput.setBindings, setKeyLabels (all prompts)
+              SettingsScreen              └─► Soundscape.apply (volumes, voice)
+
+ every frame ─► Soundscape.update({me, others, robots, benches...}) ─► Mixer: effects / music / announcer ─► limiter
+             └► Maps.update(...) ─► Minimap, FullMap, MarkerLayer
+             └► Particles.update
+
+ middle mouse ─► pickMarkTarget ─ mark {kind, id} ─► Game.mark: checks, real name and place ─► everyone
+```
+
+- `settings.ts` holds the presets as plain numbers (`QUALITY`). Modules get the numbers they need and
+  don't know which preset is active.
+- `player/bindings.ts` is the only list of actions and keys. `PlayerInput` translates codes into actions.
+- `audio/soundscape.ts` is the only file that knows both the game and the sounds. `Sfx` makes single
+  sounds, `LoopBank` the endless ones, `MallMusic` the music. `spatial.ts`, `footsteps.ts` and the
+  composer are pure functions with tests.
+- `map/floorMap.ts` turns the layout into a plan (rectangles and icons) without drawing anything, so
+  it's tested in Node. `MapPainter` paints each floor once onto a hidden canvas.
+- `logic/wire.ts` packs snapshots in `Room.ts` and unpacks them in `NetClient.ts`. Everything in between
+  works with the readable `SnapshotPayload`.
+- What gets drawn is decided in three places: `MallView.cull` (floors, shelves, stock), `itemFilter` in
+  `main.ts` (loot), and Three.js itself (whatever is outside the view).
+
 ## Planned (later phases)
 
-- Phase 9: polish (audio, particles, settings, minimap) and a performance pass.
 - Phase 10: final docs.

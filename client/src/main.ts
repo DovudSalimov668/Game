@@ -734,8 +734,11 @@ const net = new NetClient(profile, {
   },
   onMark(payload) {
     if (!match) return;
-    maps.addMark(payload, net.clock.serverNow(performance.now()));
     sfx.ping();
+    // Someone pointed at you: say so, instead of a marker in front of your nose.
+    if (payload.kind === 'player' && payload.what === myId)
+      hud.toast(`${nameOf(payload.by)?.name ?? 'Someone'} pinged you!`);
+    else maps.addMark(payload, net.clock.serverNow(performance.now()));
   },
 });
 

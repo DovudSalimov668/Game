@@ -227,6 +227,39 @@ The progress bar is drawn from it, so it can't run without the server's agreemen
 effects: `soap` (where a puddle will land and when), `phase` (the Janitor gets angrier) and `unbox`.
 `interact` has its own bucket: a burst of 6, then 4 per second.
 
+Phase 9 (protocol 10) adds pings and packs the snapshots:
+
+```text
+Client → Server                            Server → Client
+───────────────────────────────            ───────────────────────────────────────────
+mark {kind: item|robot|player, id}         mark {id, by, kind, x, y, z, what?, tier?, until}
+mark {kind: spot, x, y, z}                   (everyone in the match)
+```
+
+The server looks up the position and the name of a pinged thing itself. `mark` has its own bucket: 3 at
+once, then one every 2 seconds.
+
+### Packed snapshots
+
+`shared/src/logic/wire.ts` changes what travels, not what the game works with:
+
+- other players are arrays, `[id, x, y, z, yaw, pitch, speed, hp, maxHp, flags]`, with eight yes/no facts
+  and the weapon slot in `flags`,
+- `you.status`, `you.combat` and `you.hold` are left out when they're the same as last time,
+- empty lists are left out.
+
+The server keeps one `SnapshotPacker` per player and match, the client one `SnapshotUnpacker`. Both start
+fresh at `matchStart`, so the first snapshot is always complete. This only works because Socket.IO
+delivers every message in order. Over UDP you'd have to confirm what arrived first.
+
+| Snapshot             | Before      | After       |
+| -------------------- | ----------- | ----------- |
+| 4 players, 16 robots | 1,997 bytes | 1,032 bytes |
+| 8 players, 21 robots | 3,005 bytes | 1,372 bytes |
+
+Your own movement state stays at full precision (237 bytes). Rounding it would cause tiny corrections in
+every snapshot.
+
 ### Elevators: synchronized by the clock
 
 There is no elevator message. `elevatorState(elevator, serverTime)` returns the height, the open doors
@@ -262,9 +295,9 @@ Phase 3 adds your own status to each snapshot: about **25 KB/s per client** with
 tick still 0.4–0.6 ms. World items aren't in snapshots at all: they're sent once on entering a match
 (~250 items, about 40 KB) and then only as changes.
 
-Future improvements if numbers grow (Phase 9 performance pass):
+With 8 players the host now uploads about 190 KB/s in total (Phase 9). Future improvements if numbers
+grow:
 
-- send your own state only every other snapshot, or as deltas,
 - binary encoding (e.g. `ArrayBuffer` with quantized 16-bit positions) instead of JSON: ~5× smaller,
 - raw `ws` instead of Socket.IO (saves Socket.IO's small framing overhead).
 

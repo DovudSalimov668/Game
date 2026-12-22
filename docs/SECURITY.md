@@ -131,6 +131,22 @@ walls: the same ESP limit as for players (below).
 | Names in announcements, scoreboard and results (HTML injection) | Everything is written with `textContent`                                                      | `client/src/ui/mayhem.ts`          |
 | Seeing players and robots through floors                        | Positions two or more floors away are only sent when both places are near the atrium          | `canShareView()`                   |
 
+## Added in Phase 9
+
+| Threat                                                               | Defense                                                                                               | Where                           |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Pings with false names, own text or HTML                             | The message has only a kind and an id; the server fills in the item, its rarity and the real position | `Game.mark()`, `markSchema`     |
+| Pinging in someone else's name                                       | `by` is the id of the socket that sent it                                                             | `Game.mark()`                   |
+| Pointing out things nobody could see (a wallhack for the whole room) | 70 m, a shared floor and a clear line from your eyes, checked on the server                           | `Game.mark()`                   |
+| Ping spam                                                            | 3 at once, then one every 2 seconds, and at most 2 visible per player                                 | `Room.ts`, `addMark()`          |
+| Player names leaving the LAN through text-to-speech                  | Only voices installed on the computer (`localService`), never online ones                             | `client/src/audio/announcer.ts` |
+| A damaged or edited settings save                                    | Every field is checked and clamped; two actions can never end up on one key                           | `repairSettings()`              |
+| Trapping the player's keyboard                                       | Esc, Ctrl, Alt, the Windows key and F5/F11/F12 can't be bound, so the page never fights the browser   | `bindings.ts`                   |
+
+The map shows no other players on purpose, and the Server Room only after it was opened. Both are in
+the client's data anyway (the layout comes from the seed), so this is a game rule and not a secret from
+someone who modifies the client.
+
 ## Not prevented (yet, or by design)
 
 - **No encryption (HTTP, not HTTPS).** Anyone on the same Wi-Fi could sniff game traffic. Acceptable
