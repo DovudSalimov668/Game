@@ -22,9 +22,15 @@ export function renderToCanvas(
   if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
   // Never larger than the main canvas: that's where the pixels come from.
   renderer.getSize(size);
-  const width = Math.min(canvas.clientWidth, size.x);
-  const height = Math.min(canvas.clientHeight, size.y);
+  let width = Math.min(canvas.clientWidth, size.x);
+  let height = Math.min(canvas.clientHeight, size.y);
   const ratio = renderer.getPixelRatio();
+  // The Low preset renders the mall with fewer pixels. This little scene is
+  // cheap, so it stays sharp: draw it larger, as far as the main canvas allows.
+  const wanted = Math.min(window.devicePixelRatio, 2) / ratio;
+  const boost = Math.max(1, Math.min(wanted, size.x / width, size.y / height));
+  width *= boost;
+  height *= boost;
   const pixelWidth = Math.floor(width * ratio);
   const pixelHeight = Math.floor(height * ratio);
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

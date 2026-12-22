@@ -25,6 +25,9 @@
         <div id="hud-boss-name">Mall Cop Mech</div>
         <div class="boss-track"><div id="hud-boss-fill"></div></div>
       </div>
+      <!-- Phase 9.1: tips for the first match, and a red edge when you're almost out. -->
+      <div id="hud-tip" class="tip" role="status" hidden></div>
+      <div id="hud-lowhp"></div>
       <div id="hud-protect" class="banner" hidden></div>
       <div id="hud-charge" class="charge" hidden><div id="hud-charge-fill"></div></div>
       <div id="hud-emp" hidden><span>EMP · gadgets offline</span></div>
@@ -188,17 +191,19 @@
     <!-- Lobby (spec 5.1). -->
     <div id="lobby" hidden>
       <div class="lobby-card">
-        <h1>OVERCLOCK MALL</h1>
-        <p id="lobby-status" class="tagline">Connecting…</p>
+        <div class="lobby-head">
+          <div>
+            <h1>OVERCLOCK MALL</h1>
+            <p id="lobby-status" class="tagline">Connecting…</p>
+          </div>
+          <button id="lobby-settings" class="btn small" type="button">Settings</button>
+        </div>
         <div class="lobby-grid">
           <section>
             <h2>You</h2>
             <!-- Phase 7: your character, turning slowly. Drag to turn it yourself. -->
             <canvas id="lobby-preview" class="lobby-preview" title="Drag to turn"></canvas>
-            <div class="row">
-              <button id="lobby-customize" class="btn" type="button">Customize character</button>
-              <button id="lobby-settings" class="btn" type="button">Settings</button>
-            </div>
+            <button id="lobby-customize" class="btn" type="button">Customize character</button>
             <label class="field"
               >Name <input id="lobby-name" maxlength="16" autocomplete="off" spellcheck="false"
             /></label>
@@ -209,9 +214,11 @@
             <button id="lobby-ready" class="btn" type="button">Ready</button>
             <button id="lobby-join" class="btn primary" type="button" hidden>Join the match</button>
           </section>
-          <section>
+          <section class="lobby-middle">
             <h2>Players <span id="lobby-count" class="muted">0</span></h2>
             <ul id="lobby-players" class="lobby-players"></ul>
+            <!-- The chat box moves in here while you're in the lobby (chat.ts). -->
+            <div id="lobby-chat"></div>
           </section>
           <section>
             <h2>Match <span id="lobby-host-note" class="muted"></span></h2>

@@ -88,6 +88,9 @@ export class PodiumView {
   /** Puts the best three on the podium. */
   show(rows: readonly ResultRow[]): void {
     this.clear();
+    // One winner alone would look lost on a stage for three.
+    this.camera.fov = rows.length === 1 ? 20 : 27;
+    this.confetti.visible = (rows[0]?.score ?? 0) > 0; // nothing to celebrate otherwise
     rows.slice(0, 3).forEach((row, i) => {
       const x = POSITIONS[i]!;
       const place = placeOf(rows, row.id);

@@ -46,6 +46,7 @@ export function buildControlsList(): void {
         const keys = el('span', 'control-keys');
         keys.append(keyCap(action.id));
         if (action.id === 'slot1') keys.append(el('span', '', ' … '), keyCap('slot5'));
+        if (action.id === 'ping') keys.append(el('span', '', ' or '), el('kbd', '', 'Z'));
         line.append(keys, el('span', '', action.id === 'slot1' ? 'Eat / drink' : action.label));
         box.append(line);
       }

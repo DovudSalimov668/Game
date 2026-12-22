@@ -89,8 +89,10 @@ export class Minimap {
       const deep = Math.min(p.maxZ, view.z + REACH) - Math.max(p.minZ, view.z - REACH);
       if (wide < 7 || deep < 3) continue;
       const [lx, ly] = at(x, z);
-      const room = this.rotate ? 13 : Math.min(wide, 24);
-      drawLabel(ctx, p.name, lx, ly, 8.5 * ratio, p.color, room * zoom * 0.96);
+      const room = (this.rotate ? 13 : Math.min(wide, 24)) * zoom * 0.96;
+      // Whole words only: keep the text inside the frame.
+      const keep = (v: number, half: number) => Math.max(half, Math.min(size - half, v));
+      drawLabel(ctx, p.name, keep(lx, room / 2), keep(ly, 11 * ratio), 8.5 * ratio, p.color, room);
     }
     for (const icon of map.icons) {
       if (!near(icon.x, icon.z)) continue;

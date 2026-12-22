@@ -4,8 +4,8 @@ import { byId, el } from './dom';
 const MAX_LINES = 50;
 
 /**
- * Chat box (bottom-left). Enter opens it during a match, Enter sends, Esc
- * closes. Messages are rendered with textContent only, so "<script>" in a
+ * Chat box: bottom-left during a match, inside the lobby panel before it.
+ * Enter opens it during a match, Enter sends, Esc closes. Messages are rendered with textContent only, so "<script>" in a
  * message is just text.
  */
 export class ChatBox {
@@ -43,6 +43,9 @@ export class ChatBox {
   setLobbyMode(lobby: boolean): void {
     this.alwaysOpen = lobby;
     this.root.classList.toggle('in-match', !lobby);
+    // The same box in another place: in the lobby it would cover the panel.
+    (lobby ? byId('lobby-chat') : document.body).append(this.root);
+    this.log.scrollTop = this.log.scrollHeight;
     this.input.hidden = !lobby;
     this.open = false;
     if (!lobby) this.input.blur();

@@ -3,6 +3,7 @@ import {
   buildCollisionWorld,
   DEFAULT_APPEARANCE,
   elevatorState,
+  equipSlotsFor,
   eyeHeight,
   FISTS_ID,
   floorLabel,
@@ -85,6 +86,7 @@ import { LobbyScreen } from './ui/lobby';
 import { MayhemHud, ResultsScreen } from './ui/mayhem';
 import { SettingsScreen } from './ui/settingsScreen';
 import { StatusHud } from './ui/statusHud';
+import { TipBox, TipGuide } from './ui/tips';
 
 // Entry point. Two modes:
 //  - lobby: the lobby panel over a slowly orbiting preview of the chosen mall,
@@ -291,6 +293,7 @@ function refreshTag(id: string, remote: Remote): void {
 // ------------------------------------------------------------------- UI --
 
 const chat = new ChatBox((text) => handleChatInput(text));
+chat.setLobbyMode(true);
 chat.onClose = () => {
   // Back to the game: re-capture the mouse if we were playing.
   if (match && !input.isLocked) hud.showPlayPrompt(true);
@@ -324,6 +327,30 @@ function setHolding(holding: boolean): void {
   match.holding = holding;
   if (holding && match.near) net.interact(match.near);
   else net.stopInteract();
+}
+
+// ------------------------------------------------ tips (Phase 9.1) --
+
+const tipBox = new TipBox();
+let tipGuide = new TipGuide();
+let fusedThisMatch = 0;
+
+/** One step at a time, until the player has seen them all. */
+function updateTips(m: Match, dt: number): void {
+  if (!settings.value.tips) {
+    tipBox.show(null, 0);
+    return;
+  }
+  const { items } = inventory;
+  const tip = tipGuide.update(dt, {
+    parts: items.filter((i) => getItemDef(i.defId)?.kind === 'part').length,
+    atBench: m.bench !== null,
+    fused: fusedThisMatch,
+    wearing: Object.keys(inventory.equipment ?? {}).length > 0,
+    canWear: items.some((i) => i.fused !== undefined && equipSlotsFor(i).length > 0),
+  });
+  tipBox.show(tip, tipGuide.position);
+  if (!tip) settings.update({ tips: false });
 }
 
 const hasKeycard = () => inventory.items.some((i) => i.defId === INTERACT.KEYCARD);
@@ -661,6 +688,7 @@ const net = new NetClient(profile, {
   },
   onFusion(event) {
     fusionPanel.onEvent(event);
+    if (event.state === 'done') fusedThisMatch++;
     if (!fusionPanel.isOpen && event.state === 'done') {
       // You closed the screen but the fusion finished anyway.
       hud.toast(`You fused: ${event.item.fused?.name ?? event.item.defId}`);
@@ -822,6 +850,8 @@ function enterMatch(start: MatchStartPayload): void {
     holding: false,
   };
   mayhem.reset();
+  tipGuide = new TipGuide();
+  fusedThisMatch = 0;
   maps.enter(mall!.layout);
   combatHud.reset();
   input.setLook(start.spawn.yaw, 0);
@@ -1329,7 +1359,7 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   // --- Workbenches: prompt, sparks, the fusion screen. ---
   m.bench = nearestWorkbench(loaded.layout, s.x, s.y, s.z) ?? null;
   const busy = m.bench !== null && m.busyBenches.includes(m.bench.id) && !fusionPanel.isSpinning;
-  benchPrompt.hidden = !m.bench || anyPanelOpen() || !input.isLocked;
+  benchPrompt.hidden = !m.bench || dead || anyPanelOpen() || !input.isLocked;
   benchPrompt.classList.toggle('busy', busy);
   benchPrompt.lastElementChild!.textContent = busy ? 'Workbench busy' : 'Fusion Workbench';
   if (m.openBench && distanceToWorkbench(m.openBench, s.x, s.z) > WORKBENCH_LEAVE_RANGE) {
@@ -1353,6 +1383,7 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
           ? 'A hidden panel. A red light blinks: it wants a keycard.'
           : 'Hold to use the keycard';
   }
+  updateTips(m, frameDt);
   fusionPanel.update(nowMs);
   m.fx.update(frameDt, net.clock.serverNow(nowMs), nowMs / 1000);
   if (m.status) statusHud.update(m.status, net.clock.serverNow(nowMs), m.hold);

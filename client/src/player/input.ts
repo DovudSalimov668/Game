@@ -22,12 +22,14 @@ const MAX_MOUSE_DELTA = 300;
 const RADIANS_PER_PIXEL = 0.0022;
 
 /** Keys that do the same as the bound one, as long as nothing else uses them. */
-const ALSO: Partial<Record<ActionId, readonly string[]>> = {
+export const ALSO: Partial<Record<ActionId, readonly string[]>> = {
   forward: ['ArrowUp'],
   back: ['ArrowDown'],
   left: ['ArrowLeft'],
   right: ['ArrowRight'],
   sprint: ['ShiftRight'],
+  // Touchpads have no middle button.
+  ping: ['KeyZ'],
 };
 
 export class PlayerInput {

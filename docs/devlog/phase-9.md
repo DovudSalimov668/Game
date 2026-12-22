@@ -67,7 +67,7 @@ Load test with a real server, fighting bots and one real browser, all on one mac
 The server has 33 ms per tick, and 60 FPS leaves 16.7 ms per frame. The test machine has no graphics
 card and shared its processor with the software renderer, so a normal laptop should be faster.
 
-Tests: 917 passed (Phase 8: 867), in about 20 s.
+Tests: 921 passed (Phase 8: 867), in about 20 s.
 
 **Not measured: FPS on a real graphics card, how the sound really sounds, and the PA voice.** The test
 machine has no GPU, no speakers and no installed voices. The code around them is tested (which sound
@@ -79,6 +79,27 @@ starts, how loud, on which side), but your ears have to judge the rest. Please f
 | Medium |                   |                    |             |
 | High   |                   |                    |             |
 
+## Polish round
+
+After Phase 9 I went through every screen at 1366×768 and 1920×1080 and fixed what looked wrong.
+
+| Problem                                                                        | Fix                                                                                                 |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| In the lobby the chat covered the name colors                                  | The chat box moves into the free space under the player list, and back to the corner for the match. |
+| "F Fusion Workbench" covered the respawn countdown                             | No prompts while you're knocked out.                                                                |
+| The customizer was cut off at 768 pixels, with half a box empty                | The boxes stack in two columns now.                                                                 |
+| An empty workbench showed one power star, and confetti fell when nobody scored | Zero parts give zero stars. No points, no confetti.                                                 |
+| Undiscovered items in the collection log were black on black                   | Pale silhouettes: you can guess the shape.                                                          |
+| New players didn't know what to do                                             | Five tips in the first match: parts, workbench, fuse, wear, score. They switch themselves off.      |
+| First-person hands were two planks, and weapons floated                        | Hands with fingers in your skin color, a sleeve if your shirt has one, and a hand on every weapon.  |
+| You could miss that you were almost knocked out                                | The edge of the screen glows red at 25 health or less.                                              |
+| Touchpads have no middle button for pings                                      | **Z** pings too.                                                                                    |
+| On Low, the character in the lobby was as coarse as the mall                   | The small stages stay sharp. They're only one character.                                            |
+
+I also simulated two complete 10-minute matches with 8 players on Hard: nobody left the building, memory
+stayed at 15 MB, and the slowest tick took 17 of its 33 ms. And I let 672 players stand in elevator
+doorways while the doors closed: nobody got stuck.
+
 ## Screenshots to take
 
 Save them in `docs/devlog/screenshots/`. My reference images are in `docs/devlog/reference/`.
@@ -86,6 +107,8 @@ Save them in `docs/devlog/screenshots/`. My reference images are in `docs/devlog
 | File                       | What it shows                                  |
 | -------------------------- | ---------------------------------------------- |
 | `phase-9-settings.png`     | The settings screen                            |
+| `phase-9-lobby.png`        | The lobby with the chat inside                 |
+| `phase-9-tips.png`         | The first tip, and your hands                  |
 | `phase-9-controls.png`     | The pause screen with your own keys            |
 | `phase-9-map.png`          | The full map                                   |
 | `phase-9-map-basement.png` | The basement, with a marker and no Server Room |
@@ -93,4 +116,4 @@ Save them in `docs/devlog/screenshots/`. My reference images are in `docs/devlog
 | `phase-9-presets.png`      | The same place on Low, Medium and High         |
 | `phase-9-steam.png`        | Steam over the plov                            |
 | `phase-9-f3.png`           | F3 with 8 players on your laptop               |
-| `phase-9-tests.png`        | The terminal with 917 passed tests             |
+| `phase-9-tests.png`        | The terminal with 921 passed tests             |

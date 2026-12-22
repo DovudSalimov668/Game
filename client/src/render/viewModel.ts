@@ -1,16 +1,10 @@
-import {
-  BoxGeometry,
-  Group,
-  Mesh,
-  MeshLambertMaterial,
-  type PerspectiveCamera,
-  type Scene,
-} from 'three';
+import { Group, Mesh, MeshLambertMaterial, type PerspectiveCamera, type Scene } from 'three';
 import { FISTS_ID, weaponBehavior, type Appearance } from '@overclock/shared';
+import { armGeometry, handGeometry } from './handGeometry';
 import { ITEM_MATERIAL, itemGeometry } from './worldItems';
 
-const FIST = new BoxGeometry(0.09, 0.09, 0.14);
-const SLEEVE = new BoxGeometry(0.085, 0.085, 0.3);
+const FISTS = { left: handGeometry(-1), right: handGeometry(1) };
+const ARMS = { bare: armGeometry(false), sleeve: armGeometry(true) };
 /** Aiming (right mouse) narrows the view to this share of it: a small zoom. */
 const AIM_ZOOM = 0.73;
 
@@ -29,6 +23,7 @@ export class ViewModel {
   /** Phase 7: your own hands in your own skin tone and sleeves. */
   private readonly skin = new MeshLambertMaterial();
   private readonly sleeve = new MeshLambertMaterial();
+  private longSleeves = false;
   private current = '';
   private kickT = 1;
   private melee = false;
@@ -48,6 +43,8 @@ export class ViewModel {
     this.skin.color.set(a.skin);
     const long = a.shirt === 'hoodie' || a.shirt === 'jacket';
     this.sleeve.color.set(long ? a.shirtColor : a.skin);
+    this.longSleeves = long;
+    this.current = ''; // rebuild the hands with the right arms
   }
 
   /** Shows the weapon with this item id (or fists). */
@@ -57,17 +54,9 @@ export class ViewModel {
     this.current = id;
     this.pivot.clear();
     if (id === FISTS_ID) {
-      for (const [x, y] of [
-        [-0.42, -0.02],
-        [0, 0],
-      ] as const) {
-        const fist = new Mesh(FIST, this.skin);
-        fist.position.set(x, y, 0);
-        const sleeve = new Mesh(SLEEVE, this.sleeve);
-        sleeve.position.z = 0.21;
-        fist.add(sleeve);
-        this.pivot.add(fist);
-      }
+      // Both hands up, turned a little inward, the arms coming from the sides.
+      this.addHand('left', -0.46, 0.01, 0, 0.34);
+      this.addHand('right', -0.04, 0.03, 0, -0.34);
       this.melee = true;
       return;
     }
@@ -93,6 +82,25 @@ export class ViewModel {
     if (longest === sx) turn.rotation.y = Math.PI / 2;
     else if (longest === sy) turn.rotation.x = -Math.PI / 2;
     this.pivot.add(turn);
+    // Your right hand holds it: near the back end, just under the middle.
+    const thickness = (longest === sy ? sx : sy) * scale;
+    this.addHand('right', 0.004, -Math.min(0.055, thickness * 0.35 + 0.02), 0.13, -0.3, 0.32);
+  }
+
+  /** A hand with its forearm. `yaw` turns the arm outward, `pitch` lets it come from below. */
+  private addHand(
+    side: 'left' | 'right',
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    pitch = 0.16,
+  ): void {
+    const hand = new Mesh(FISTS[side], this.skin);
+    hand.position.set(x, y, z);
+    hand.rotation.set(pitch, yaw, 0, 'YXZ');
+    hand.add(new Mesh(this.longSleeves ? ARMS.sleeve : ARMS.bare, this.sleeve));
+    this.pivot.add(hand);
   }
 
   /** Recoil (guns) or a chop (melee). */

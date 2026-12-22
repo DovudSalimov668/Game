@@ -767,7 +767,7 @@ kbd {
   position: absolute;
   inset: 0 0 0 auto;
   width: 0;
-  border-left: 1px dashed rgba(255, 255, 255, 0.6);
+  box-shadow: inset 1px 0 rgba(255, 255, 255, 0.45);
   background: rgba(255, 212, 59, 0.15);
 }
 
@@ -2253,10 +2253,14 @@ kbd {
 }
 
 .customizer-options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-content: start;
+  /* Two newspaper columns: the boxes stack without holes between them. */
+  columns: 2;
+  column-gap: 12px;
+}
+
+.customizer-options .custom-group {
+  break-inside: avoid;
+  margin-bottom: 10px;
 }
 
 .custom-group {
@@ -2358,9 +2362,12 @@ kbd {
 }
 
 @media (max-width: 900px) {
-  .customizer-body,
-  .customizer-options {
+  .customizer-body {
     grid-template-columns: 1fr;
+  }
+
+  .customizer-options {
+    columns: 1;
   }
 
   #customizer-canvas {
@@ -2926,5 +2933,136 @@ kbd {
 
   .controls-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* -------------------------------------------- Phase 9.1: screen fixes --- */
+
+.lobby-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* The lobby says itself whether you're connected; the pill would hide behind it. */
+#hud.in-lobby #hud-connection {
+  display: none;
+}
+
+.lobby-middle {
+  display: flex;
+  flex-direction: column;
+}
+
+#lobby-chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+#lobby #chat {
+  position: static;
+  width: 100%;
+  font-size: 13px;
+}
+
+#lobby #chat-log {
+  max-height: 150px;
+}
+
+/* Undiscovered items: a pale silhouette on dark, so you can guess the shape. */
+.col-cell:not(.found) .slot-icon {
+  filter: brightness(0) invert(1);
+  opacity: 0.16;
+}
+
+.collection-card .fusion-head .btn {
+  margin-left: auto;
+}
+
+/* Small headings in the backpack, like everywhere else. */
+.inv-equip-col > .muted,
+.inv-hotbar-row > .muted {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.col-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+}
+
+.col-cell {
+  width: auto;
+}
+
+/* Tips for the first match: under the kill feed, out of the way of the crosshair. */
+.tip {
+  position: absolute;
+  left: 14px;
+  top: 128px;
+  width: min(290px, 30vw);
+  padding: 9px 13px 11px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid #ffd43b;
+  font-size: 14px;
+  line-height: 1.5;
+  animation: tip-in 0.4s ease-out;
+}
+
+.tip-step {
+  margin-bottom: 2px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #ffd43b;
+}
+
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+#hud.in-lobby .tip,
+#hud.in-lobby #hud-lowhp {
+  display: none;
+}
+
+/* Almost knocked out: the edge of the screen glows red, in time with the heartbeat. */
+#hud-lowhp {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 30, 50, 0.55) 100%);
+  transition: opacity 0.3s;
+}
+
+#hud-lowhp.on {
+  opacity: 0.75;
+  animation: heartbeat 0.9s infinite;
+}
+
+@keyframes heartbeat {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  15% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip,
+  #hud-lowhp.on {
+    animation: none;
   }
 }

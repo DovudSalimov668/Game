@@ -95,7 +95,7 @@ npm run check
 npm run dev
 ```
 
-`npm install` adds nothing new. `npm run check` should end with **917 passed**.
+`npm install` adds nothing new. `npm run check` should end with **921 passed**.
 
 ---
 
@@ -135,14 +135,20 @@ again.
 
 Look at an item, a robot or a wall and press the **middle mouse button**. Expect: a colored pin with the
 name and your name, in both tabs, for 10 seconds. Press it many times: only a few get through. On a
-touchpad without a middle button, choose another key in the settings.
+touchpad press **Z** instead.
 
-### Test 6: presets and speed
+### Test 6: a new player
+
+Settings → **Show tips for new players**, then start a match and do what the tips say. Expect: five steps,
+from the first part to the score. After the last one they stay away. `/hurt 80`: the edge of the screen
+glows red.
+
+### Test 7: presets and speed
 
 `/tp 6 0 -9` in the atrium, press **F3**, and note FPS, script time, draw calls and triangles for Low,
 Medium and High. If "script" is small and "frame" is large, the graphics card is the slow part.
 
-### Test 7: eight players
+### Test 8: eight players
 
 ```powershell
 npm run host
@@ -154,7 +160,7 @@ npm run bots -- 7 --fight
 
 Start the match in the browser and play for a few minutes. Watch FPS and "server tick" in F3.
 
-### Test 8: attack your own server
+### Test 9: attack your own server
 
 ```powershell
 node tools/evil-client.mjs

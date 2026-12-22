@@ -70,6 +70,8 @@ export interface Settings {
   /** The minimap turns with you instead of keeping north up. */
   rotateMap: boolean;
   showFps: boolean;
+  /** Step-by-step tips. They switch themselves off when you've seen them all. */
+  tips: boolean;
   bindings: Bindings;
 }
 
@@ -88,6 +90,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   paVoice: true,
   rotateMap: false,
   showFps: false,
+  tips: true,
   bindings: repairBindings(null),
 });
 
@@ -112,6 +115,7 @@ export function repairSettings(saved: unknown): Settings {
     paVoice: raw.paVoice !== false,
     rotateMap: raw.rotateMap === true,
     showFps: raw.showFps === true,
+    tips: raw.tips !== false,
     bindings: repairBindings(raw.bindings),
   };
 }

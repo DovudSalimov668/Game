@@ -323,7 +323,7 @@ export class FusionPanel {
     const busy = this.spinning !== null;
     if (this.mode === 'fuse') {
       this.power.hidden = false;
-      this.power.textContent = `Power ${starText(chosen.length > 0 ? powerScore(chosen) : 0)}`;
+      this.power.textContent = `Power ${chosen.length > 0 ? starText(powerScore(chosen)) : '☆☆☆☆☆'}`;
       this.risk.textContent = riskText(chosen);
       this.go.textContent = busy ? 'Fusing…' : 'FUSE';
       this.go.disabled = busy || chosen.length < FUSION_CONFIG.minParts;

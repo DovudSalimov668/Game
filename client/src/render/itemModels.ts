@@ -428,8 +428,16 @@ const SHAPES: Record<string, (b: Builder) => void> = {
   },
   whip(b) {
     b.cyl(0.022, 0.022, 0.16, -0.2, 0.03, 0, DARK, [0, 0, HALF_PI]);
-    for (let i = 0; i < 6; i++) {
-      b.sphere(0.022, -0.1 + i * 0.06, 0.025, Math.sin(i * 1.3) * 0.08, i % 2 ? b.accent : b.color);
+    // Beads close enough to touch, so it reads as one flexible cord.
+    for (let i = 0; i < 13; i++) {
+      const at = i / 2.2;
+      b.sphere(
+        0.02,
+        -0.11 + at * 0.063,
+        0.027,
+        Math.sin(at * 1.3) * 0.07,
+        i % 2 ? b.accent : b.color,
+      );
     }
     b.octa(0.03, 0.27, 0.03, Math.sin(7.8) * 0.08, b.accent);
   },

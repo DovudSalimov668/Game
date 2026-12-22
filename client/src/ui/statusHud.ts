@@ -23,6 +23,7 @@ import { itemSummary } from './itemTooltip';
 export class StatusHud {
   private readonly hpFill = byId('hud-hp-fill');
   private readonly hpBonus = byId('hud-hp-bonus');
+  private readonly lowHp = byId('hud-lowhp');
   private readonly hpText = byId('hud-hp-text');
   private readonly energyFill = byId('hud-energy-fill');
   private readonly energyText = byId('hud-energy-text');
@@ -45,6 +46,7 @@ export class StatusHud {
     const hpFraction = Math.max(0, status.hp) / status.maxHp;
     this.hpFill.style.width = `${hpFraction * 100}%`;
     this.hpFill.classList.toggle('low', status.hp <= 30);
+    this.lowHp.classList.toggle('on', status.hp > 0 && status.hp <= 25);
     // A Protein Bar makes the bar longer: show the bonus part in a different shade.
     this.hpBonus.style.width = `${Math.max(0, (status.maxHp - base) / status.maxHp) * 100}%`;
     this.hpText.textContent = `${Math.ceil(status.hp)} / ${status.maxHp}`;

@@ -198,6 +198,9 @@ export class SettingsScreen {
       toggle('Minimap turns with you', s.rotateMap, (rotateMap) => set({ rotateMap })),
     );
 
+    const help = group('Help');
+    help.append(toggle('Show tips for new players', s.tips, (tips) => set({ tips })));
+
     const sound = group('Sound');
     const channels = [
       ['master', 'Everything'],
@@ -224,7 +227,7 @@ export class SettingsScreen {
         if (paVoice) this.testSound('announcer');
       }),
     );
-    this.options.replaceChildren(graphics, mouse, sound);
+    this.options.replaceChildren(graphics, mouse, sound, help);
   }
 
   private renderKeys(): void {
