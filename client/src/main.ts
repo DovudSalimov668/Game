@@ -233,7 +233,7 @@ const customizer = new CustomizerScreen(profile.appearance, {
 });
 byId('lobby-customize').addEventListener('click', () => {
   customizer.open();
-  preview.showOn(customizerCanvas);
+  preview.showOn(customizerCanvas, true);
 });
 
 const hotbar = new Hotbar(icons, [byId('hud-hotbar'), byId('inv-hotbar')], (slot, uid) => {

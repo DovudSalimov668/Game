@@ -1,4 +1,4 @@
-// A deliberately "evil" client for security testing (updated for Phase 5).
+// A deliberately "evil" client for security testing (updated for Phase 7).
 // It skips the browser and sends hand-crafted messages, exactly like a cheater
 // could from DevTools, then prints how the server reacts.
 //
@@ -13,7 +13,30 @@ import { io } from 'socket.io-client';
 
 const url = process.argv[2] ?? 'http://localhost:3000';
 const socket = io(url, { transports: ['websocket'], reconnection: false });
-const PROTOCOL = 7;
+const PROTOCOL = 8; // PROTOCOL_VERSION in shared/src/constants.ts
+
+/** A valid Phase 7 character. The attacks below break one field at a time. */
+const LOOK = {
+  body: 'normal',
+  height: 1,
+  skin: '#e7b58a',
+  hair: 'mohawk',
+  hairColor: '#3b2a20',
+  eyes: 'round',
+  mouth: 'smile',
+  shirt: 'tshirt',
+  shirtColor: '#4dabff',
+  pants: 'long',
+  pantsColor: '#2b3142',
+  shoes: 'sneakers',
+  shoesColor: '#f1f3f5',
+  hat: 'none',
+  hatColor: '#ff6b6b',
+  eyewear: 'none',
+  neck: 'none',
+  bag: 'none',
+  extraColor: '#ffd43b',
+};
 
 const notices = [];
 socket.on('serverNotice', (n) => notices.push(n.message));
@@ -51,6 +74,11 @@ socket.on('connect', async () => {
     name: 'x',
     color: 'red;background:url(evil)',
   });
+  await tryAck('hello with CSS hidden in a shirt color', 'hello', {
+    protocolVersion: PROTOCOL,
+    name: 'x',
+    appearance: { ...LOOK, shirtColor: '#ffffff;background:url(//evil)' },
+  });
   const welcome = await tryAck('hello with an XSS name', 'hello', {
     protocolVersion: PROTOCOL,
     name: '<img src=x onerror=alert(1)>',
@@ -63,6 +91,24 @@ socket.on('connect', async () => {
   const isHost = me?.lobby?.hostId === me?.yourId;
   console.log(
     `\n(this connection ${isHost ? 'IS the host, because it came from localhost' : 'is NOT the host'})\n`,
+  );
+
+  // --- Phase 7: characters. The others would have to draw whatever gets through. ---
+  let myLook = null;
+  socket.on('lobbyState', (state) => {
+    myLook = state.players.find((p) => p.id === me?.yourId)?.appearance ?? myLook;
+  });
+  await lastNotice('a 50 m tall character', () =>
+    socket.emit('customizeUpdate', { ...LOOK, height: 50 }),
+  );
+  await lastNotice('a hairstyle that does not exist', () =>
+    socket.emit('customizeUpdate', { ...LOOK, hair: '__proto__' }),
+  );
+  socket.emit('customizeUpdate', { ...LOOK, isHost: true, note: '<b>extra data</b>' });
+  await wait(400);
+  line(
+    'extra fields hidden in a valid character',
+    myLook && !('isHost' in myLook) && !('note' in myLook) ? 'removed by the server' : 'BUG!',
   );
 
   let lastState = null;
@@ -249,6 +295,14 @@ socket.on('connect', async () => {
     line('hits landed by this cheater', `${hits}`);
     await lastNotice('kill myself with /hurt 1000 (cheat)', () =>
       socket.emit('adminCommand', { command: 'hurt', amount: 1000 }),
+    );
+
+    // --- Phase 7: no changing clothes in the middle of a fight. ---
+    socket.emit('customizeUpdate', { ...LOOK, body: 'bulky' });
+    await wait(400);
+    line(
+      'change your character during the match',
+      myLook?.body === 'bulky' ? 'accepted (bug!)' : 'silently ignored',
     );
 
     // --- Phase 6: robots. They live only on the server. ---

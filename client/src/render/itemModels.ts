@@ -540,8 +540,9 @@ const SHAPES: Record<string, (b: Builder) => void> = {
   },
   visor(b) {
     b.torus(0.12, 0.015, 0, 0.06, 0, b.color, [HALF_PI, 0, 0]);
-    b.box(0.22, 0.07, 0.012, 0, 0.07, 0.11, b.accent);
-    b.box(0.22, 0.01, 0.014, 0, 0.1, 0.11, '#ffffff');
+    // In front of the headband (which reaches to 0.135), or it would poke through.
+    b.box(0.22, 0.07, 0.012, 0, 0.07, 0.142, b.accent);
+    b.box(0.22, 0.01, 0.014, 0, 0.1, 0.142, '#ffffff');
   },
   chestplate(b) {
     b.box(0.34, 0.36, 0.08, 0, 0.18, 0, b.color);

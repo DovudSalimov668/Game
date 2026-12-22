@@ -1,7 +1,15 @@
-import { PROTOCOL_VERSION } from '@overclock/shared';
+import {
+  APPEARANCE_COLORS,
+  APPEARANCE_OPTIONS,
+  DEFAULT_APPEARANCE,
+  mulberry32,
+  PROTOCOL_VERSION,
+  randomAppearance,
+} from '@overclock/shared';
 import { describe, expect, it } from 'vitest';
 import {
   parseAdmin,
+  parseAppearance,
   parseChat,
   parseDisassemble,
   parseDrop,
@@ -199,5 +207,71 @@ describe('item messages', () => {
     expect(parseSlot({ slot: 2 }).ok).toBe(false);
     expect(parseSlot({ slot: 0.5 }).ok).toBe(false);
     expect(parseSlot({ slot: '0' }).ok).toBe(false);
+  });
+});
+
+describe('characters (Phase 7)', () => {
+  it('accepts the default character and random ones', () => {
+    expect(parseAppearance(DEFAULT_APPEARANCE)).toEqual({ ok: true, value: DEFAULT_APPEARANCE });
+    const random = mulberry32(11);
+    for (let i = 0; i < 200; i++) {
+      const a = randomAppearance(random);
+      expect(parseAppearance(a)).toEqual({ ok: true, value: a });
+    }
+  });
+
+  it('accepts every style of every field', () => {
+    for (const [field, options] of Object.entries(APPEARANCE_OPTIONS)) {
+      for (const value of options) {
+        expect(parseAppearance({ ...DEFAULT_APPEARANCE, [field]: value }).ok, value).toBe(true);
+      }
+    }
+  });
+
+  it.each([
+    ['an unknown style', { hair: 'flames' }],
+    ['a style of another field', { hat: 'backpack' }],
+    ['a skin tone not on the palette', { skin: '#00ff00' }],
+    ['an uppercase color', { shirtColor: '#FF6B6B' }],
+    ['a short color', { pantsColor: '#fff' }],
+    ['a named color', { shoesColor: 'red' }],
+    ['CSS hidden in a color', { hatColor: '#ffffff;background:url(//evil)' }],
+    ['HTML in a color', { extraColor: '<img src=x onerror=alert(1)>' }],
+    ['a very long color', { hairColor: '#' + 'a'.repeat(10_000) }],
+    ['a color that is a number', { hairColor: 0xff0000 }],
+    ['a giant', { height: 1.5 }],
+    ['a tiny character', { height: 0.2 }],
+    ['a height that is not a number', { height: '1' }],
+    ['NaN height', { height: Number.NaN }],
+    ['infinite height', { height: Infinity }],
+  ])('refuses %s', (_label, patch) => {
+    expect(parseAppearance({ ...DEFAULT_APPEARANCE, ...patch }).ok).toBe(false);
+  });
+
+  it('refuses a character with a missing field, and non-objects', () => {
+    for (const field of [...Object.keys(APPEARANCE_OPTIONS), ...APPEARANCE_COLORS, 'height']) {
+      const broken: Record<string, unknown> = { ...DEFAULT_APPEARANCE };
+      delete broken[field];
+      expect(parseAppearance(broken).ok, field).toBe(false);
+    }
+    for (const raw of [null, undefined, 'bulky', 7, [], [DEFAULT_APPEARANCE]]) {
+      expect(parseAppearance(raw).ok).toBe(false);
+    }
+  });
+
+  it('drops unknown keys, so nothing extra reaches the other players', () => {
+    const result = parseAppearance({ ...DEFAULT_APPEARANCE, isHost: true, script: '<b>' });
+    expect(result.ok && Object.keys(result.value).sort()).toEqual(
+      Object.keys(DEFAULT_APPEARANCE).sort(),
+    );
+  });
+
+  it('hello may carry a character; a broken one refuses the hello', () => {
+    const hello = { protocolVersion: PROTOCOL_VERSION, name: 'Dovud' };
+    const withLook = parseHello({ ...hello, appearance: DEFAULT_APPEARANCE });
+    expect(withLook.ok && withLook.value.appearance).toEqual(DEFAULT_APPEARANCE);
+    expect(parseHello(hello).ok).toBe(true);
+    const broken = { ...DEFAULT_APPEARANCE, body: 'giant' };
+    expect(parseHello({ ...hello, appearance: broken }).ok).toBe(false);
   });
 });

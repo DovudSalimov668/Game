@@ -5,7 +5,7 @@ A 3D first/third-person **LAN multiplayer** scavenger-crafting-combat game for t
 fuse them into random weapons and gadgets, eat samsa and chocolate milk, and fight robots and each
 other.
 
-> **Status: Phase 6** (robots and AI). Stores are stocked with glowing parts and food; you pick
+> **Status: Phase 7** (character customization). You design your own character in the lobby. Stores are stocked with glowing parts and food; you pick
 > them up (E), carry them in a 30 kg backpack (Tab) and eat for buffs. At a Fusion Workbench (F)
 > any 2-4 parts fuse into a random, one-of-a-kind item: 44 item bases, 33 affixes, 12 legendary
 > jackpots. Equip what you fuse (8 slots) and fight: hitscan beams, arrows, drones, shotguns,
@@ -72,7 +72,8 @@ Run all of these from the project root folder.
 
 4. Press `Ctrl+C` to stop the server.
 
-**Lobby.** Everyone enters a name and picks a color. The host (the player on the host laptop, or
+**Lobby.** Everyone enters a name, picks a color and designs a character (**Customize character**;
+it's saved in your browser). The host (the player on the host laptop, or
 the first to join) picks the mall seed, match length (10 or 15 minutes) and robot difficulty (easy,
 normal or hard: robot health, damage, numbers and reaction time), and presses **Start** once
 everyone is **Ready**. Late joiners can jump into a

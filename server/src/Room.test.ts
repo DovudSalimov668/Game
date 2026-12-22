@@ -1,7 +1,9 @@
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
+  DEFAULT_APPEARANCE,
   PROTOCOL_VERSION,
+  type Appearance,
   type ChatMessage,
   type ClientToServerEvents,
   type HelloResult,
@@ -155,6 +157,100 @@ describe('Room', () => {
     host.client.emit('updateSettings', { seed: 'dushanbe', matchMinutes: 15, difficulty: 'hard' });
     const state = await changed;
     expect(state.settings).toEqual({ seed: 'dushanbe', matchMinutes: 15, difficulty: 'hard' });
+  });
+
+  // ------------------------------------------------- characters (Phase 7) --
+
+  const LOOK: Appearance = {
+    ...DEFAULT_APPEARANCE,
+    body: 'bulky',
+    height: 1.08,
+    hair: 'mohawk',
+    hairColor: '#f783ac',
+    hat: 'doppi',
+    neck: 'scarf',
+  };
+
+  async function joinWith(name: string, appearance: Appearance) {
+    const client = await open();
+    const result = await client
+      .timeout(2000)
+      .emitWithAck('hello', { protocolVersion: PROTOCOL_VERSION, name, appearance });
+    return { client, id: result.ok ? result.welcome.yourId : '', result };
+  }
+
+  const lookOf = (state: LobbyState, id: string) => state.players.find((p) => p.id === id);
+
+  it('shows your saved character to everyone; no saved character = the default one', async () => {
+    const styled = await joinWith('Styled', LOOK);
+    const plain = await join('Plain');
+    expect(plain.result.ok).toBe(true);
+    if (!plain.result.ok) return;
+    const lobby = plain.result.welcome.lobby;
+    expect(lookOf(lobby, styled.id)?.appearance).toEqual(LOOK);
+    // The default character wears your name color as its shirt.
+    const me = lookOf(lobby, plain.id)!;
+    expect(me.appearance).toEqual({ ...DEFAULT_APPEARANCE, shirtColor: me.color });
+  });
+
+  it('refuses a hello with a broken character', async () => {
+    const result = await (await open()).timeout(2000).emitWithAck('hello', {
+      protocolVersion: PROTOCOL_VERSION,
+      name: 'Hacker',
+      appearance: { ...LOOK, shirtColor: 'red;background:url(//x)' },
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('customizeUpdate changes your character for everyone; a broken one is refused', async () => {
+    const a = await join('A');
+    const b = await join('B');
+
+    const changed = next(
+      b.client,
+      'lobbyState',
+      (s: LobbyState) => lookOf(s, a.id)?.appearance.hair === 'mohawk',
+    );
+    a.client.emit('customizeUpdate', LOOK);
+    expect(lookOf((await changed) as LobbyState, a.id)?.appearance).toEqual(LOOK);
+
+    let updates = 0;
+    b.client.on('lobbyState', () => updates++);
+    const warning = next(a.client, 'serverNotice');
+    a.client.emit('customizeUpdate', { ...LOOK, hair: 'flames' } as never);
+    expect(((await warning) as ServerNoticePayload).message).toMatch(/not valid/i);
+    a.client.emit('customizeUpdate', null as never);
+    a.client.emit('customizeUpdate', 'bulky' as never);
+    await sleep(150);
+    expect(updates).toBe(0); // nothing was broadcast, so nobody's view changed
+  });
+
+  it('no changing clothes during your own match; players still in the lobby can', async () => {
+    const host = await join('Host');
+    const started = next(host.client, 'matchStart');
+    host.client.emit('startMatch');
+    await started;
+    const before = room.phase;
+    host.client.emit('customizeUpdate', LOOK);
+    await host.client.timeout(1000).emitWithAck('ping', 0); // the update was handled by now
+
+    // Someone who arrives later still sees the old look...
+    const late = await join('Late');
+    expect(late.result.ok).toBe(true);
+    if (!late.result.ok) return;
+    expect(lookOf(late.result.welcome.lobby, host.id)?.appearance.hair).toBe(
+      DEFAULT_APPEARANCE.hair,
+    );
+    expect(before).toBe('playing');
+
+    // ...and can change their own while they're not in the match yet.
+    const changed = next(
+      host.client,
+      'lobbyState',
+      (s: LobbyState) => lookOf(s, late.id)?.appearance.body === 'bulky',
+    );
+    late.client.emit('customizeUpdate', LOOK);
+    expect(lookOf((await changed) as LobbyState, late.id)?.appearance).toEqual(LOOK);
   });
 
   it('moves players from their inputs and acknowledges them in snapshots', async () => {

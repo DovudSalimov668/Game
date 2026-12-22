@@ -195,6 +195,21 @@ Each robot is a plain array of 10 numbers instead of an object with field names:
 view that's about 600 bytes per snapshot instead of ~1,500. Measured with 4 fighting bots and a host
 (5 players, 13-16 robots in view): 36-42 KB/s per client, of which robots are about 25%.
 
+Phase 7 (protocol 8) adds characters:
+
+```text
+Client → Server                            Server → Client
+───────────────────────────────            ───────────────────────────────────────────
+hello {..., appearance?}                   lobbyState.players[].appearance
+customizeUpdate {19 fields}                snapshot.players[].fus  (at a workbench)
+  (not during your own match)
+```
+
+An appearance is 334 bytes of JSON. It's sent when someone joins or changes something, never 20 times
+a second. The client waits for a 0.4 s pause before sending, because the lobby messages share a rate
+limit of 3 per second. Being hurt needs no message: a client that sees another player's HP drop plays
+the flinch.
+
 ### Interest management
 
 `Game.snapshotFor()` only includes other players within `INTEREST_RADIUS` (90 m) of you. It saves

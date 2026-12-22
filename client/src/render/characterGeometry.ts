@@ -72,6 +72,8 @@ export interface CharacterGeometry {
   hipX: number;
   /** Half the depth of the chest: gear is mounted in front of and behind it. */
   chestDepth: number;
+  /** Radius of the trouser leg below the knee: greaves go around it. */
+  shinRadius: number;
 }
 
 type Triple = [number, number, number];
@@ -150,6 +152,65 @@ const WHITE = '#f4f5f7';
 
 type Build = (typeof BUILD)[keyof typeof BUILD];
 
+/** Half the chest's straight middle part, and the height of its center (see buildTorso). */
+const CHEST_Y = 0.3;
+const CHEST_HALF = 0.09;
+const CHEST_R = 0.2;
+
+/**
+ * How far the shirt's surface is from the middle plane at (x, y). The chest is
+ * a capsule (a cylinder with round ends), stretched to `w` and `d`. Straight
+ * from x² + z² = r², with r shrinking in the round ends.
+ */
+function chestSurface(x: number, y: number, w: number, d: number): number {
+  const along = Math.max(0, Math.abs(y - CHEST_Y) - CHEST_HALF);
+  const inside = CHEST_R ** 2 - along ** 2 - (x / (1.05 * w)) ** 2;
+  return d * Math.sqrt(Math.max(0, inside));
+}
+
+/**
+ * A strap lying ON the chest or back between two points. One long flat box
+ * would stick out like a plank where the body curves away, so it's made of
+ * short pieces that each follow the surface.
+ */
+function addStrap(
+  p: PartBuilder,
+  color: string,
+  body: { w: number; d: number },
+  from: readonly [number, number],
+  to: readonly [number, number],
+  width: number,
+  side: -1 | 1,
+  lift = 0.006,
+): void {
+  const PIECES = 7;
+  const at = (t: number): Vector3 => {
+    const x = from[0] + (to[0] - from[0]) * t;
+    const y = from[1] + (to[1] - from[1]) * t;
+    return new Vector3(x, y, side * (chestSurface(x, y, body.w, body.d) + lift));
+  };
+  for (let i = 0; i < PIECES; i++) {
+    const a = at(i / PIECES);
+    const b = at((i + 1) / PIECES);
+    const middle = new Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const along = new Vector3().subVectors(b, a);
+    const length = along.length();
+    along.normalize();
+    // Which way the surface faces here: the gradient of the capsule's formula.
+    const bend = Math.max(0, Math.abs(middle.y - CHEST_Y) - CHEST_HALF);
+    const outward = new Vector3(
+      middle.x / (1.05 * body.w) ** 2,
+      Math.sign(middle.y - CHEST_Y) * bend,
+      middle.z / body.d ** 2,
+    );
+    const across = new Vector3().crossVectors(along, outward).normalize();
+    outward.crossVectors(across, along);
+    const turn = new Euler().setFromRotationMatrix(new Matrix4().makeBasis(across, along, outward));
+    // A bit longer than the gap, so there are no slits between the pieces.
+    p.box([width, length + 0.012, 0.014], color, middle.toArray(), [turn.x, turn.y, turn.z]);
+  }
+}
+
 /** Chest, belly, hips, neck, and what's worn on them. Origin: the middle of the hips. */
 function buildTorso(a: Appearance, b: Build): BufferGeometry {
   const p = new PartBuilder();
@@ -158,12 +219,15 @@ function buildTorso(a: Appearance, b: Build): BufferGeometry {
   /** Surface of the chest at the front and back. */
   const front = 0.2 * d;
   const long = a.shirt === 'hoodie' || a.shirt === 'jacket';
+  const body = { w, d };
 
-  p.add(new CapsuleGeometry(0.2, 0.18, 6, 16), a.shirtColor, [0, 0.3, 0], undefined, [
-    1.05 * w,
-    1,
-    d,
-  ]);
+  p.add(
+    new CapsuleGeometry(CHEST_R, CHEST_HALF * 2, 6, 16),
+    a.shirtColor,
+    [0, CHEST_Y, 0],
+    undefined,
+    [1.05 * w, 1, d],
+  );
   // Hips in the pants color, a little wider than the shirt so the edge shows.
   p.ball(0.2, a.pantsColor, [0, 0.03, 0], [1.03 * w, 0.62, d * 1.02]);
   p.add(new CylinderGeometry(0.065, 0.075, 0.12, 12), a.skin, [0, 0.59, 0]);
@@ -176,8 +240,10 @@ function buildTorso(a: Appearance, b: Build): BufferGeometry {
     p.ring(0.082, 0.016, shade(a.shirtColor, 0.75), [0, 0.545, 0]);
     // A bolt print on the chest: this is an electronics mall after all.
     const z = -front - 0.004;
-    p.box([0.035, 0.09, 0.012], shade(a.shirtColor, 1.7), [0.012, 0.37, z], [0, 0, -0.45]);
-    p.box([0.035, 0.09, 0.012], shade(a.shirtColor, 1.7), [-0.012, 0.31, z], [0, 0, -0.45]);
+    const bolt = shade(a.shirtColor, 1.7);
+    p.box([0.028, 0.09, 0.012], bolt, [-0.012, 0.375, z], [0, 0, 0.45]);
+    p.box([0.075, 0.022, 0.012], bolt, [0, 0.337, z], [0, 0, -0.2]);
+    p.box([0.028, 0.09, 0.012], bolt, [0.012, 0.299, z], [0, 0, 0.45]);
   } else if (a.shirt === 'hoodie') {
     // Hood lying on the back, front pocket, two strings.
     p.ball(0.14, shade(a.shirtColor, 0.85), [0, 0.52, 0.1], [1.05, 0.62, 0.75]);
@@ -186,9 +252,10 @@ function buildTorso(a: Appearance, b: Build): BufferGeometry {
     for (const x of [-0.04, 0.04]) p.box([0.01, 0.11, 0.01], WHITE, [x, 0.44, -front - 0.002]);
   } else if (a.shirt === 'jacket') {
     // Open jacket: a light shirt shows in a strip down the middle, with a collar.
-    p.box([0.1, 0.36, 0.03], WHITE, [0, 0.31, -front + 0.006]);
+    addStrap(p, WHITE, body, [0, 0.11], [0, 0.52], 0.1, -1, 0);
     for (const side of [-1, 1]) {
-      p.box([0.014, 0.38, 0.036], METAL, [side * 0.055, 0.31, -front + 0.004]);
+      const x = side * 0.055;
+      addStrap(p, METAL, body, [x, 0.11], [x, 0.51], 0.014, -1, 0.003);
       p.box(
         [0.075, 0.08, 0.03],
         shade(a.shirtColor, 0.75),
@@ -204,7 +271,7 @@ function buildTorso(a: Appearance, b: Build): BufferGeometry {
     }
   } else {
     // Overalls: a bib and two straps over a t-shirt, with metal buckles.
-    p.box([0.22 * w, 0.2, 0.03], a.pantsColor, [0, 0.29, -front + 0.002]);
+    p.box([0.22 * w, 0.2, 0.05], a.pantsColor, [0, 0.29, -front + 0.012]);
     p.box([0.1, 0.07, 0.012], shade(a.pantsColor, 0.75), [0, 0.31, -front - 0.016]);
     p.add(new CapsuleGeometry(0.2, 0.02, 6, 16), a.pantsColor, [0, 0.13, 0], undefined, [
       1.08 * w,
@@ -213,8 +280,8 @@ function buildTorso(a: Appearance, b: Build): BufferGeometry {
     ]);
     for (const side of [-1, 1]) {
       const x = side * 0.09 * w;
-      p.box([0.04, 0.17, 0.02], a.pantsColor, [x, 0.44, -front * 0.86], [0.32, 0, 0]);
-      p.box([0.04, 0.4, 0.02], a.pantsColor, [x, 0.34, front * 0.98]);
+      addStrap(p, a.pantsColor, body, [x, 0.37], [x, 0.555], 0.04, -1);
+      addStrap(p, a.pantsColor, body, [x, 0.14], [x, 0.555], 0.04, 1);
       p.box([0.045, 0.03, 0.03], METAL, [x, 0.385, -front - 0.004]);
     }
   }
@@ -225,7 +292,7 @@ function buildTorso(a: Appearance, b: Build): BufferGeometry {
     if (!long) p.box([0.05, 0.035, 0.02], METAL, [0, 0.06, -front - 0.012]);
   }
   buildNeckwear(p, a, front);
-  buildBag(p, a, w, front);
+  buildBag(p, a, body, front);
   return p.build();
 }
 
@@ -254,7 +321,13 @@ function buildNeckwear(p: PartBuilder, a: Appearance, front: number): void {
 }
 
 /** Bags hang on the torso. A hover pack in the "back" slot replaces them (see `hideBag`). */
-function buildBag(p: PartBuilder, a: Appearance, w: number, front: number): void {
+function buildBag(
+  p: PartBuilder,
+  a: Appearance,
+  body: { w: number; d: number },
+  front: number,
+): void {
+  const { w } = body;
   if (a.bag === 'backpack') {
     const back = front + 0.075;
     p.box([0.28, 0.34, 0.14], a.extraColor, [0, 0.31, back]);
@@ -267,20 +340,17 @@ function buildBag(p: PartBuilder, a: Appearance, w: number, front: number): void
     p.box([0.2, 0.14, 0.05], shade(a.extraColor, 0.75), [0, 0.23, back + 0.08]);
     p.box([0.03, 0.03, 0.02], METAL, [0, 0.31, back + 0.1]);
     for (const side of [-1, 1]) {
-      p.box(
-        [0.045, 0.3, 0.02],
-        shade(a.extraColor, 0.7),
-        [side * 0.115 * w, 0.36, -front * 0.88],
-        [0.05, 0, 0],
-      );
+      const x = side * 0.115 * w;
+      addStrap(p, shade(a.extraColor, 0.7), body, [x, 0.17], [x, 0.54], 0.045, -1, 0.009);
     }
   } else if (a.bag === 'satchel') {
     p.box([0.07, 0.17, 0.22], a.extraColor, [0.235 * w, 0.02, 0.02]);
     p.box([0.076, 0.09, 0.23], shade(a.extraColor, 0.8), [0.236 * w, 0.065, 0.02]);
     p.box([0.02, 0.03, 0.03], METAL, [0.275 * w, 0.02, 0.02]);
     // One strap from the left shoulder to the right hip, in front and behind.
-    for (const z of [-front - 0.006, front + 0.006]) {
-      p.box([0.035, 0.52, 0.014], shade(a.extraColor, 0.7), [0.02, 0.31, z], [0, 0, 0.72]);
+    for (const side of [-1, 1] as const) {
+      const strap = shade(a.extraColor, 0.7);
+      addStrap(p, strap, body, [0.18 * w, 0.11], [-0.135 * w, 0.535], 0.035, side, 0.01);
     }
   }
 }
@@ -611,6 +681,7 @@ export function buildCharacterGeometry(
     shoulderX: 0.21 * b.torso + 0.055 * b.limb,
     hipX: RIG.HIP_X * b.torso,
     chestDepth: 0.2 * 0.8 * b.depth,
+    shinRadius: 0.07 * 1.12 * b.limb,
   };
 }
 

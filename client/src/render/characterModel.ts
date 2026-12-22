@@ -14,6 +14,7 @@ import {
 } from 'three';
 import {
   EQUIP_SLOTS,
+  getItemDef,
   MOVEMENT,
   weaponBehavior,
   type Appearance,
@@ -30,6 +31,7 @@ import {
   type CharacterGeometry,
 } from './characterGeometry';
 import { computePose, createPose } from './characterPose';
+import { splitLegs, weaponInHand, weaponOnBack, wornMesh, type Grip } from './gearFit';
 import { ITEM_MATERIAL, itemGeometry } from './worldItems';
 
 /**
@@ -62,8 +64,20 @@ const PROTECT = glow('#7cf9ff', 0.18);
 const FLAME = glow('#ffb347', 0.85);
 const EMP = glow('#4dabff', 0.5, true);
 
-/** How big each slot's model is (radius of its bounding sphere, m). */
-const GEAR_SIZE = { head: 0.25, chest: 0.25, legs: 0.13, back: 0.3, gadget: 0.08 } as const;
+/** Length of a weapon in the hand and on the back, in meters. */
+const HELD_LENGTH = 0.72;
+const SLUNG_LENGTH = 0.6;
+
+/** Wings and the spare arm stick out to the sides; packs are as wide as the back. */
+function backWidth(defId: string): number {
+  const shape = getItemDef(defId)?.model.shape;
+  return shape === 'wings' ? 0.8 : shape === 'arm' ? 0.6 : 0.36;
+}
+
+function gripOf(defId: string): Grip {
+  if (getItemDef(defId)?.model.shape === 'bow') return 'bow';
+  return weaponBehavior(defId)?.mode === 'melee' ? 'melee' : 'gun';
+}
 
 /** Moves `value` toward `target`; `rate` is about how many times per second it gets there. */
 const ease = (value: number, target: number, rate: number, dt: number) =>
@@ -236,42 +250,68 @@ export class CharacterModel {
     const material = this.materialFor(piece.tier, piece.rgb === true);
     const geometry = itemGeometry(piece.defId);
     const { torso, head, shinL, shinR, forearmR } = this.parts;
-    const { chestDepth, shoulderX } = this.shape;
-    const fit = (parent: Object3D, size: number, x: number, y: number, z: number) =>
-      this.fitted(geometry, material, size, parent, x, y, z);
+    const { chestDepth, shoulderX, shinRadius } = this.shape;
     const meshes: Object3D[] = [];
+    const add = (parent: Object3D, mesh: Object3D) => {
+      parent.add(mesh);
+      meshes.push(mesh);
+    };
     switch (slot) {
       case 'head':
-        meshes.push(fit(head, GEAR_SIZE.head, 0, 0.1, 0));
+        // A visor covers the eyes; a helmet sits on top, so you still see the face.
+        if (getItemDef(piece.defId)?.model.shape === 'visor') {
+          add(head, wornMesh(geometry, material, 0.5, [0, 0.03, -0.035], { turned: true }));
+        } else {
+          const fit = { turned: true, squashY: 0.62 };
+          add(head, wornMesh(geometry, material, 0.43, [0, 0.165, 0], fit));
+        }
         break;
       case 'chest':
-        meshes.push(fit(torso, GEAR_SIZE.chest, 0, 0.32, -chestDepth - 0.03));
+        add(
+          torso,
+          wornMesh(geometry, material, 0.3, [0, 0.31, -chestDepth - 0.02], { turned: true }),
+        );
         break;
-      case 'legs':
-        for (const shin of [shinL, shinR]) meshes.push(fit(shin, GEAR_SIZE.legs, 0, -0.16, -0.06));
+      case 'legs': {
+        const { left, right } = splitLegs(geometry);
+        // Just wide enough to go around this body type's shins.
+        const width = (shinRadius + 0.032) * 2;
+        for (const [shin, half] of [
+          [shinL, left],
+          [shinR, right],
+        ] as const) {
+          add(shin, wornMesh(half, material, width, [0, -0.15, 0], { squashY: 0.5 }));
+        }
         break;
+      }
       case 'back':
-        meshes.push(fit(torso, GEAR_SIZE.back, 0, 0.36, chestDepth + 0.13));
+        add(
+          torso,
+          wornMesh(geometry, material, backWidth(piece.defId), [0, 0.36, chestDepth + 0.09]),
+        );
         break;
       case 'gadget1':
       case 'gadget2': {
         const side = slot === 'gadget1' ? -1 : 1;
-        meshes.push(fit(torso, GEAR_SIZE.gadget, side * (shoulderX - 0.06), 0.05, -0.1));
+        add(torso, wornMesh(geometry, material, 0.11, [side * (shoulderX - 0.06), 0.05, -0.1]));
         break;
       }
       case 'weapon1':
       case 'weapon2': {
         // Built twice: in the hand, and slung on the back. `held` picks which shows.
-        const hand = this.weaponMesh(geometry, material, 0.36);
-        hand.position.set(0, -RIG.FOREARM - 0.12, 0);
-        forearmR.add(hand);
-        const slung = this.weaponMesh(geometry, material, 0.3);
+        const grip = gripOf(piece.defId);
+        const hand = new Group();
+        // A gun rests on top of the fist, so its stock isn't inside the arm.
+        hand.position.set(0, -RIG.FOREARM, grip === 'gun' ? -0.05 : 0);
+        hand.add(weaponInHand(geometry, material, grip, HELD_LENGTH));
+        add(forearmR, hand);
+        const slung = new Group();
         const side = slot === 'weapon1' ? -1 : 1;
         const bag = this.appearance.bag === 'backpack' ? 0.16 : 0.04;
-        slung.position.set(side * 0.13, 0.36, chestDepth + bag);
+        slung.position.set(side * 0.05, 0.36, chestDepth + bag);
         slung.rotation.z = side * -0.6;
-        torso.add(slung);
-        meshes.push(hand, slung);
+        slung.add(weaponOnBack(geometry, material, grip, SLUNG_LENGTH));
+        add(torso, slung);
         break;
       }
     }
@@ -284,55 +324,6 @@ export class CharacterModel {
       return this.rgbMaterial;
     }
     return tier >= 5 ? QUANTUM : ITEM_MATERIAL;
-  }
-
-  /** A gear mesh scaled to `size` and centered at (x, y, z) on `parent`. */
-  private fitted(
-    geometry: BufferGeometry,
-    material: Material,
-    size: number,
-    parent: Object3D,
-    x: number,
-    y: number,
-    z: number,
-  ): Mesh {
-    const mesh = new Mesh(geometry, material);
-    const sphere = geometry.boundingSphere!;
-    const scale = size / Math.max(0.01, sphere.radius);
-    mesh.scale.setScalar(scale);
-    mesh.position.set(
-      x - sphere.center.x * scale,
-      y - sphere.center.y * scale,
-      z - sphere.center.z * scale,
-    );
-    parent.add(mesh);
-    return mesh;
-  }
-
-  /**
-   * A weapon whose longest side points along the arm, so a rifle sticks out
-   * forward when the arm is raised.
-   */
-  private weaponMesh(geometry: BufferGeometry, material: Material, size: number): Group {
-    geometry.computeBoundingBox();
-    const box = geometry.boundingBox!;
-    const sx = box.max.x - box.min.x;
-    const sy = box.max.y - box.min.y;
-    const sz = box.max.z - box.min.z;
-    const mesh = new Mesh(geometry, material);
-    const longest = Math.max(sx, sy, sz, 0.01);
-    const s = (size * 2) / longest;
-    mesh.scale.setScalar(s);
-    mesh.position.set(
-      (-(box.max.x + box.min.x) / 2) * s,
-      (-(box.max.y + box.min.y) / 2) * s,
-      (-(box.max.z + box.min.z) / 2) * s,
-    );
-    const group = new Group();
-    group.add(mesh);
-    if (longest === sx) group.rotation.z = Math.PI / 2;
-    else if (longest === sz) group.rotation.x = Math.PI / 2;
-    return group;
   }
 
   /**

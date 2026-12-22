@@ -104,6 +104,18 @@ Phase 3, 4 and 5 guides, Test 8).
 Robot positions within 70 m are in your snapshot, so a modified client could draw them through
 walls: the same ESP limit as for players (below).
 
+## Added in Phase 7
+
+| Threat                                                          | Defense                                                                                                           | Where                              |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| CSS or HTML hidden in a color (`red;background:url(...)`)       | Colors must match `^#[0-9a-f]{6}$` exactly; styles must be on the shared lists                                    | `appearanceSchema`                 |
+| Giant, tiny or invisible characters                             | Height is limited to 90-110%, and all 19 fields are required                                                      | `appearanceSchema`                 |
+| Extra data smuggled to other players inside a character         | zod drops unknown fields before the character is stored and broadcast                                             | `appearanceSchema`                 |
+| A small character that's harder to hit                          | Looks are never used in the game rules: collision and hit boxes are the same for everyone                         | `movement.ts`, `combat.ts`         |
+| Changing looks in a fight to confuse people                     | `customizeUpdate` is ignored during your own match                                                                | `Room.ts`                          |
+| Flooding everyone with lobby updates                            | `customizeUpdate` shares the lobby rate limit (10 at once, then 3 per second)                                     | `Room.ts`                          |
+| A tampered or damaged localStorage save (including `__proto__`) | Only known fields are read, each one is checked, bad ones are replaced. The server checks everything again anyway | `repairAppearance()`, `profile.ts` |
+
 ## Not prevented (yet, or by design)
 
 - **No encryption (HTTP, not HTTPS).** Anyone on the same Wi-Fi could sniff game traffic. Acceptable

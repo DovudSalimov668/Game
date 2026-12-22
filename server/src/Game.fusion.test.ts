@@ -69,6 +69,25 @@ describe('Game fusion', () => {
     expect(events.inventories).toContain('p1');
   });
 
+  it('other players see a "fusing" flag while you work at a bench (Phase 7)', () => {
+    const game = newGame();
+    game.addPlayer('p1');
+    game.addPlayer('p2');
+    const uids = giveParts(game, 'p1', ['cpu', 'gpu']);
+    standAtBench(game, 'p1');
+    // p2 stands close by, so p1 is inside p2's snapshots.
+    const p1 = game.getPlayer('p1')!.state;
+    Object.assign(game.getPlayer('p2')!.state, { x: p1.x + 2, y: p1.y, z: p1.z });
+    const fusingSeenBy = (id: string) =>
+      game.snapshotFor(id, 0, 0).players.find((p) => p.id === 'p1')?.fus;
+
+    expect(fusingSeenBy('p2')).toBe(false);
+    expect(game.startFusion('p1', 0, uids)).toEqual({ ok: true });
+    expect(fusingSeenBy('p2')).toBe(true);
+    runFor(game, 7);
+    expect(fusingSeenBy('p2')).toBe(false);
+  });
+
   it('taking damage cancels the fusion and keeps the parts', () => {
     const game = newGame();
     game.addPlayer('p1');

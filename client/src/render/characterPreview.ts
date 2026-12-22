@@ -22,7 +22,8 @@ export type PreviewMove = (typeof PREVIEW_MOVES)[number];
 const TURN_SPEED = 0.6;
 /** After you drag the character, it waits this long before turning by itself again. */
 const RESUME_AFTER_S = 2.5;
-const JUMP_SPEED = 3.6;
+/** A small hop (about 0.3 m), so even the tallest hat stays in the picture. */
+const JUMP_SPEED = 2.7;
 const GRAVITY = 12;
 
 /**
@@ -37,7 +38,7 @@ const GRAVITY = 12;
  */
 export class CharacterPreview {
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(26, 1, 0.1, 20);
+  private readonly camera = new PerspectiveCamera(28, 1, 0.1, 20);
   private readonly ring: Mesh<RingGeometry, MeshBasicMaterial>;
   private readonly model: CharacterModel;
   private readonly size = new Vector2();
@@ -74,7 +75,6 @@ export class CharacterPreview {
     this.scene.add(floor, this.ring, this.model.root);
 
     this.camera.position.set(0, 1.35, 5);
-    this.camera.lookAt(0, 0.98, 0);
   }
 
   setAppearance(appearance: Appearance): void {
@@ -91,9 +91,14 @@ export class CharacterPreview {
     this.jumpT = 0;
   }
 
-  /** Draw on this canvas from now on (the small one in the lobby or the big one). */
-  showOn(canvas: HTMLCanvasElement): void {
+  /**
+   * Draw on this canvas from now on (the small one in the lobby or the big
+   * one). `roomToJump` zooms out a little and looks higher, for the big one.
+   */
+  showOn(canvas: HTMLCanvasElement, roomToJump = false): void {
     this.canvas = canvas;
+    this.camera.fov = roomToJump ? 31 : 28;
+    this.camera.lookAt(0, roomToJump ? 1.1 : 0.93, 0);
   }
 
   /** Lets the player turn the character by dragging on `canvas`. */

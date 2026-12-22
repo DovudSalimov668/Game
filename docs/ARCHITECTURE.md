@@ -336,9 +336,32 @@ server tick (30 Hz)
 
 Details: [ROBOTS.md](ROBOTS.md).
 
+## Phase 7: character customization
+
+```text
+localStorage ─ repairAppearance() ─► profile ─ hello / customizeUpdate ─► Room: appearanceSchema
+      ▲                                 │                                      │
+      └── CustomizerScreen ◄────────────┘                     lobbyState (all players' looks)
+              │ onChange                                                       ▼
+              ▼                                               CharacterModel per remote player
+      CharacterPreview (lobby)                                  characterGeometry: shapes
+                                                                characterFace: face textures
+                                                                characterPose: joint angles
+                                                                gearFit: weapons and armor
+```
+
+- `shared/src/logic/appearance.ts` is the only list of styles. The customizer's buttons, the server's
+  zod schema, random characters and the tests all read it. To add a hairstyle, add its id there and
+  its shape in `characterGeometry.ts`.
+- Appearances travel in the lobby state because they rarely change. Snapshots only got one new flag
+  (`fus`, working at a bench).
+- `characterPose.ts` is pure math and `gearFit.ts` only builds meshes, so both are tested in Node
+  without a browser.
+- Item models follow two rules: weapons lie along X with the business end at +X, and armor shows its
+  details on +Z. `gearFit.ts` turns them for a character that faces -Z.
+
 ## Planned (later phases)
 
-- Phase 7: character customization (customizer, lobby preview, saved profile, server validation).
 - Phase 8: the full mall (4 floors, basement, elevators, the warehouse and the Janitor boss) and the
   Mall Mayhem rules (timer, scoring with robot kills, scoreboard, results).
 - Phase 9: polish (audio, particles, settings, minimap) and a performance pass.
