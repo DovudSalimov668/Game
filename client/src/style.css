@@ -2173,3 +2173,197 @@ kbd {
 #hud.in-lobby #hud-boss {
   display: none;
 }
+
+/* ------------------------------------------------------------ Phase 7 --- */
+
+.lobby-preview {
+  display: block;
+  width: 100%;
+  height: 210px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #131a30;
+  cursor: grab;
+  touch-action: none;
+}
+
+.lobby-preview:active,
+#customizer-canvas:active {
+  cursor: grabbing;
+}
+
+#lobby-customize {
+  margin-bottom: 14px;
+}
+
+#customizer {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 8, 16, 0.72);
+  z-index: 5;
+}
+
+#customizer[hidden] {
+  display: none;
+}
+
+.customizer-card {
+  width: min(1080px, 96vw);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: rgba(10, 14, 26, 0.96);
+  border: 1px solid var(--border);
+  box-shadow: var(--glow);
+}
+
+.customizer-card .fusion-head h2 {
+  flex: 1;
+}
+
+.customizer-body {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 12px;
+}
+
+.customizer-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#customizer-canvas {
+  display: block;
+  width: 100%;
+  height: min(58vh, 460px);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #131a30;
+  cursor: grab;
+  touch-action: none;
+}
+
+.customizer-stage .chips {
+  justify-content: center;
+}
+
+.customizer-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+
+.custom-group {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 12px 12px;
+  border: 1px solid rgba(79, 209, 255, 0.18);
+  border-radius: 10px;
+}
+
+.custom-group legend {
+  padding: 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* Label on its own line, then the choices with their color box at the end. */
+.custom-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+
+.custom-label {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: rgba(127, 212, 255, 0.2);
+}
+
+.chip.selected {
+  border-color: var(--accent);
+  background: rgba(79, 209, 255, 0.28);
+}
+
+.custom-group .swatches {
+  margin-top: 0;
+}
+
+.custom-height {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.custom-height input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.custom-value {
+  width: 44px;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.custom-color {
+  width: 40px;
+  height: 28px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.chip:focus-visible,
+.swatch:focus-visible,
+.custom-color:focus-visible,
+#customizer .btn:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .customizer-body,
+  .customizer-options {
+    grid-template-columns: 1fr;
+  }
+
+  #customizer-canvas {
+    height: 300px;
+  }
+}

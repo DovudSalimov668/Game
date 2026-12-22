@@ -6,11 +6,11 @@ import {
   type PerspectiveCamera,
   type Scene,
 } from 'three';
-import { FISTS_ID, weaponBehavior } from '@overclock/shared';
+import { FISTS_ID, weaponBehavior, type Appearance } from '@overclock/shared';
 import { ITEM_MATERIAL, itemGeometry } from './worldItems';
 
-const SKIN = new MeshLambertMaterial({ color: '#e7b58a' });
 const FIST = new BoxGeometry(0.09, 0.09, 0.14);
+const SLEEVE = new BoxGeometry(0.085, 0.085, 0.3);
 /** Normal field of view, and while aiming (right mouse): a small zoom. */
 const FOV = 75;
 const AIM_FOV = 55;
@@ -25,6 +25,9 @@ const AIM_FOV = 55;
 export class ViewModel {
   private readonly holder = new Group();
   private readonly pivot = new Group();
+  /** Phase 7: your own hands in your own skin tone and sleeves. */
+  private readonly skin = new MeshLambertMaterial();
+  private readonly sleeve = new MeshLambertMaterial();
   private current = '';
   private kickT = 1;
   private melee = false;
@@ -40,6 +43,12 @@ export class ViewModel {
     camera.add(this.holder);
   }
 
+  setAppearance(a: Appearance): void {
+    this.skin.color.set(a.skin);
+    const long = a.shirt === 'hoodie' || a.shirt === 'jacket';
+    this.sleeve.color.set(long ? a.shirtColor : a.skin);
+  }
+
   /** Shows the weapon with this item id (or fists). */
   setWeapon(defId: string | null): void {
     const id = defId ?? FISTS_ID;
@@ -47,10 +56,17 @@ export class ViewModel {
     this.current = id;
     this.pivot.clear();
     if (id === FISTS_ID) {
-      const left = new Mesh(FIST, SKIN);
-      left.position.set(-0.42, -0.02, 0);
-      const right = new Mesh(FIST, SKIN);
-      this.pivot.add(left, right);
+      for (const [x, y] of [
+        [-0.42, -0.02],
+        [0, 0],
+      ] as const) {
+        const fist = new Mesh(FIST, this.skin);
+        fist.position.set(x, y, 0);
+        const sleeve = new Mesh(SLEEVE, this.sleeve);
+        sleeve.position.z = 0.21;
+        fist.add(sleeve);
+        this.pivot.add(fist);
+      }
       this.melee = true;
       return;
     }

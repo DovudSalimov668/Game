@@ -1,16 +1,32 @@
 import {
+  BAG_STYLES,
+  BODY_TYPES,
   DEFAULT_MALL_SEED,
   DIFFICULTIES,
   EQUIP_SLOTS,
+  EYE_STYLES,
+  EYEWEAR_STYLES,
+  HAIR_STYLES,
+  HAT_STYLES,
+  HEIGHT_MAX,
+  HEIGHT_MIN,
+  HEX_COLOR,
   isValidSeed,
   MALL_SEED_MAX_LENGTH,
   MATCH_MINUTES_OPTIONS,
   MAX_INPUTS_PER_MESSAGE,
+  MOUTH_STYLES,
+  NECK_STYLES,
+  PANTS_STYLES,
   PLAYER_COLORS,
   PROTOCOL_VERSION,
   sanitizeChat,
   sanitizeName,
+  SHIRT_STYLES,
+  SHOE_STYLES,
+  SKIN_TONES,
   type AdminCommand,
+  type Appearance,
   type ChatPayload,
   type DisassemblePayload,
   type DropPayload,
@@ -58,10 +74,40 @@ const nameSchema = z
     return clean;
   });
 
+/**
+ * Phase 7: a character. Styles must be on the shared lists; colors come from a
+ * free color picker, so they must match "#rrggbb" exactly. Every field is
+ * required and a bad one refuses the whole message. z.object() drops unknown
+ * keys, so nobody can smuggle extra data to the other players this way.
+ */
+const hexColorSchema = z.string().max(7).regex(HEX_COLOR, 'Colors must look like #4dabff.');
+export const appearanceSchema = z.object({
+  body: z.enum(BODY_TYPES),
+  height: z.number().min(HEIGHT_MIN).max(HEIGHT_MAX),
+  skin: z.enum(SKIN_TONES),
+  hair: z.enum(HAIR_STYLES),
+  hairColor: hexColorSchema,
+  eyes: z.enum(EYE_STYLES),
+  mouth: z.enum(MOUTH_STYLES),
+  shirt: z.enum(SHIRT_STYLES),
+  shirtColor: hexColorSchema,
+  pants: z.enum(PANTS_STYLES),
+  pantsColor: hexColorSchema,
+  shoes: z.enum(SHOE_STYLES),
+  shoesColor: hexColorSchema,
+  hat: z.enum(HAT_STYLES),
+  hatColor: hexColorSchema,
+  eyewear: z.enum(EYEWEAR_STYLES),
+  neck: z.enum(NECK_STYLES),
+  bag: z.enum(BAG_STYLES),
+  extraColor: hexColorSchema,
+});
+
 export const helloSchema = z.object({
   protocolVersion: z.number().int(),
   name: nameSchema,
   color: colorSchema.optional(),
+  appearance: appearanceSchema.optional(),
   bot: z.boolean().optional(),
 });
 
@@ -194,6 +240,8 @@ export function parseHello(raw: unknown): ParseResult<HelloPayload> {
 
 export const parseProfile = (raw: unknown): ParseResult<ProfilePayload> =>
   parseWith(profileSchema, raw);
+export const parseAppearance = (raw: unknown): ParseResult<Appearance> =>
+  parseWith(appearanceSchema, raw);
 export const parseSettings = (raw: unknown): ParseResult<MatchSettings> =>
   parseWith(settingsSchema, raw);
 export const parseInput = (raw: unknown): ParseResult<InputPayload> => parseWith(inputSchema, raw);

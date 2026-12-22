@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import {
   CHAT_RATE_LIMIT,
+  DEFAULT_APPEARANCE,
   DEFAULT_MALL_SEED,
   FUSION_RATE_LIMIT,
   GADGET_RATE_LIMIT,
@@ -14,6 +15,7 @@ import {
   PLAYER_COLORS,
   SERVER_TICK_HZ,
   SNAPSHOT_HZ,
+  type Appearance,
   type ChatMessage,
   type ClientToServerEvents,
   type InterServerEvents,
@@ -29,6 +31,7 @@ import { Game, type ItemResult } from './Game';
 import { TokenBucket } from './rateLimit';
 import {
   parseAdmin,
+  parseAppearance,
   parseChat,
   parseDisassemble,
   parseDrop,
@@ -59,6 +62,7 @@ interface RoomPlayer {
   readonly socket: GameSocket;
   name: string;
   color: string;
+  appearance: Appearance;
   ready: boolean;
   readonly isBot: boolean;
   /** Connected from this same computer (127.0.0.1): always allowed to be host. */
@@ -182,11 +186,14 @@ export class Room {
       const parsed = parseHello(payload as unknown);
       if (!parsed.ok) return ack({ ok: false, error: parsed.error });
 
+      const color = this.pickColor(parsed.value.color);
       const player: RoomPlayer = {
         id: `p${this.nextNumber++}`,
         socket,
         name: this.uniqueName(parsed.value.name),
-        color: this.pickColor(parsed.value.color),
+        color,
+        // No saved character: the default one, in a shirt of your name color.
+        appearance: parsed.value.appearance ?? { ...DEFAULT_APPEARANCE, shirtColor: color },
         ready: parsed.value.bot === true,
         isBot: parsed.value.bot === true,
         isLocal: LOCAL_ADDRESSES.has(address),
@@ -221,6 +228,18 @@ export class Room {
       if (!parsed.ok) return this.notice(player, 'warning', parsed.error);
       player.name = this.uniqueName(parsed.value.name, player.id);
       player.color = parsed.value.color;
+      this.broadcastLobby();
+    });
+
+    // Phase 7. Allowed whenever you're in the lobby screen: also while others
+    // play a match you haven't joined yet. Not during your own match, so nobody
+    // can change clothes in the middle of a fight to confuse people.
+    socket.on('customizeUpdate', (payload) => {
+      const player = me();
+      if (!player || !limits.lobby.tryTake() || this.game?.has(player.id)) return;
+      const parsed = parseAppearance(payload as unknown);
+      if (!parsed.ok) return this.notice(player, 'warning', 'That character is not valid.');
+      player.appearance = parsed.value;
       this.broadcastLobby();
     });
 
@@ -651,6 +670,7 @@ export class Room {
           id: p.id,
           name: p.name,
           color: p.color,
+          appearance: p.appearance,
           ready: p.ready,
           inMatch: this.game?.has(p.id) ?? false,
           isHost: p.id === hostId,

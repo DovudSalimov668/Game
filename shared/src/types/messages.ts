@@ -1,4 +1,5 @@
 import type { Difficulty, MatchMinutes } from '../constants';
+import type { Appearance } from '../logic/appearance';
 import type { EquipSlot } from '../logic/combat';
 import type { ItemInstance, Tier } from '../logic/items';
 import type { MoveInput, MoveState } from '../logic/movement';
@@ -31,6 +32,8 @@ export interface LobbyPlayer {
   id: string;
   name: string;
   color: string;
+  /** Phase 7: what their character looks like. Sent here because it rarely changes. */
+  appearance: Appearance;
   ready: boolean;
   inMatch: boolean;
   isHost: boolean;
@@ -52,6 +55,8 @@ export interface HelloPayload {
   name: string;
   /** Preferred color from PLAYER_COLORS (optional). */
   color?: string;
+  /** Phase 7: your saved character (optional: the server has a default). */
+  appearance?: Appearance;
   /** Load-test bots identify themselves, so they can't become host. */
   bot?: boolean;
 }
@@ -112,6 +117,8 @@ export interface PlayerSnapshot {
   maxHp: number;
   /** Eating or drinking right now (the character lifts the food to its mouth). */
   using: boolean;
+  /** Phase 7: working at a Fusion Workbench (hands busy, "fusing…" on the name tag). */
+  fus: boolean;
   /** Phase 5: waiting to respawn (the body is hidden). */
   dead: boolean;
   /** Phase 5: spawn protection (drawn as a shimmer; can't be hurt). */
@@ -529,6 +536,8 @@ export interface ServerNoticePayload {
 export interface ClientToServerEvents {
   hello: (payload: HelloPayload, ack: (result: HelloResult) => void) => void;
   setProfile: (payload: ProfilePayload) => void;
+  /** Phase 7: your whole character, sent when you change it in the lobby. */
+  customizeUpdate: (payload: Appearance) => void;
   setReady: (ready: boolean) => void;
   updateSettings: (settings: MatchSettings) => void;
   startMatch: () => void;

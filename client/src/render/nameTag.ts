@@ -1,10 +1,11 @@
 import { CanvasTexture, SRGBColorSpace, Sprite, SpriteMaterial } from 'three';
 
 const WIDTH = 512;
-const HEIGHT = 128;
+const HEIGHT = 168;
 
 /**
- * Name tag above a player's head: name + health bar.
+ * Name tag above a player's head: name + health bar, and (Phase 7) what they're
+ * busy with: "eating…" or "fusing…". Someone who is busy can't shoot back.
  *
  * Choice (spec 3: CSS2DRenderer or canvas Sprite): a canvas-texture **Sprite**.
  *  - A Sprite is drawn by WebGL inside the 3D scene, so the depth buffer hides
@@ -47,29 +48,36 @@ export class NameTag {
   }
 
   /** Redraws only if something changed. Name text is drawn with fillText: never parsed as HTML. */
-  set(name: string, color: string, hp: number, maxHp: number): void {
-    const key = `${name}|${color}|${hp}|${maxHp}`;
+  set(name: string, color: string, hp: number, maxHp: number, status = ''): void {
+    const key = `${name}|${color}|${hp}|${maxHp}|${status}`;
     if (key === this.drawn) return;
     this.drawn = key;
     const ctx = this.ctx;
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-    ctx.font = '700 46px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 8;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; // dark outline: readable on any background
-    ctx.strokeText(name, WIDTH / 2, 44);
+    // The status is the TOP line, so name and bar don't jump when it appears.
+    if (status) {
+      ctx.font = 'italic 600 30px "Segoe UI", system-ui, sans-serif';
+      ctx.strokeText(status, WIDTH / 2, 22);
+      ctx.fillStyle = '#ffe08a';
+      ctx.fillText(status, WIDTH / 2, 22);
+    }
+    ctx.font = '700 46px "Segoe UI", system-ui, sans-serif';
+    ctx.strokeText(name, WIDTH / 2, 84);
     ctx.fillStyle = color;
-    ctx.fillText(name, WIDTH / 2, 44);
+    ctx.fillText(name, WIDTH / 2, 84);
 
     const barW = 220;
     const barX = (WIDTH - barW) / 2;
     const fraction = Math.max(0, Math.min(1, hp / maxHp));
     ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.fillRect(barX - 3, 86, barW + 6, 20);
+    ctx.fillRect(barX - 3, 126, barW + 6, 20);
     ctx.fillStyle = fraction > 0.5 ? '#51cf66' : fraction > 0.25 ? '#ffd43b' : '#ff6b6b';
-    ctx.fillRect(barX, 89, barW * fraction, 14);
+    ctx.fillRect(barX, 129, barW * fraction, 14);
 
     this.texture.needsUpdate = true;
   }

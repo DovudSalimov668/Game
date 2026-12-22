@@ -9,6 +9,8 @@ export interface RemoteSample {
   yaw: number;
   pitch: number;
   crouching: boolean;
+  /** Phase 7: feet on the floor (false = jump pose). */
+  grounded: boolean;
   speed: number;
 }
 
@@ -36,6 +38,7 @@ export class SnapshotBuffer {
       yaw: snap.yaw,
       pitch: snap.pitch,
       crouching: snap.crouching,
+      grounded: snap.grounded,
       speed: snap.speed,
     });
     // One second of history is plenty.
@@ -74,6 +77,7 @@ export class SnapshotBuffer {
     out.yaw = lerpAngle(a.yaw, b.yaw, f);
     out.pitch = a.pitch + (b.pitch - a.pitch) * f;
     out.crouching = f < 0.5 ? a.crouching : b.crouching;
+    out.grounded = f < 0.5 ? a.grounded : b.grounded;
     out.speed = a.speed + (b.speed - a.speed) * f;
     return out;
   }

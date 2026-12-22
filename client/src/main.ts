@@ -1,6 +1,7 @@
 import './style.css';
 import {
   buildCollisionWorld,
+  DEFAULT_APPEARANCE,
   eyeHeight,
   FISTS_ID,
   mechStoreOf,
@@ -37,6 +38,7 @@ import { CameraRig } from './player/cameraRig';
 import { PlayerInput } from './player/input';
 import { loadProfile, saveProfile } from './profile';
 import { CharacterModel } from './render/characterModel';
+import { CharacterPreview } from './render/characterPreview';
 import { CombatFx } from './render/combatFx';
 import { RobotsView } from './render/robots';
 import { ViewModel } from './render/viewModel';
@@ -50,6 +52,7 @@ import { WorldItemsView } from './render/worldItems';
 import { ChatBox } from './ui/chat';
 import { CollectionLog } from './ui/collectionLog';
 import { CombatHud } from './ui/combatHud';
+import { CustomizerScreen } from './ui/customizer';
 import { byId, isTyping } from './ui/dom';
 import { Hotbar } from './ui/hotbar';
 import { createHud } from './ui/hud';
@@ -64,6 +67,7 @@ import { StatusHud } from './ui/statusHud';
 //    server; other players are interpolated from snapshots. Phase 3 adds items
 //    on the shelves, the backpack (Tab), the hotbar (1-5) and food buffs.
 //    Phase 4 adds the Fusion Workbenches (F) and the collection log (J).
+//    Phase 7 adds your own character, designed in the lobby.
 
 const STEP = 1 / MOVEMENT.STEP_HZ;
 const STEPS_PER_SEND = 2; // 60 Hz steps, sent in pairs = 30 messages/s (spec 5.2)
@@ -88,6 +92,7 @@ const sfx = new Sfx();
 const benchPrompt = byId('hud-bench');
 const combatHud = new CombatHud(icons);
 const viewModel = new ViewModel(view.scene, view.camera);
+viewModel.setAppearance(profile.appearance);
 
 // ------------------------------------------------------------------ mall --
 
@@ -122,6 +127,8 @@ interface Remote {
   hp: number;
   maxHp: number;
   using: boolean;
+  /** Phase 7: at a workbench (shown on the name tag, like eating). */
+  fusing: boolean;
   dead: boolean;
 }
 
@@ -171,6 +178,13 @@ let connection: { status: ConnectionStatus; detail: string } = {
 
 const nameOf = (id: string) => lobby?.players.find((p) => p.id === id);
 
+/** Redraws a name tag from the latest facts (the tag itself skips identical redraws). */
+function refreshTag(id: string, remote: Remote): void {
+  const info = nameOf(id);
+  const status = remote.fusing ? 'fusing…' : remote.using ? 'eating…' : '';
+  remote.tag.set(info?.name ?? id, info?.color ?? '#ffffff', remote.hp, remote.maxHp, status);
+}
+
 // ------------------------------------------------------------------- UI --
 
 const chat = new ChatBox((text) => handleChatInput(text));
@@ -184,6 +198,7 @@ const lobbyScreen = new LobbyScreen(profile.name, profile.color, {
     profile.name = name;
     profile.color = color;
     saveProfile(profile);
+    preview.setColor(color);
     net.setProfile(name, color);
   },
   onReady: (ready) => net.setReady(ready),
@@ -192,6 +207,34 @@ const lobbyScreen = new LobbyScreen(profile.name, profile.color, {
   onJoin: () => net.joinMatch(),
 });
 lobbyScreen.show(true);
+
+// ----------------------------------------------- character (Phase 7) --
+
+const lobbyCanvas = byId<HTMLCanvasElement>('lobby-preview');
+const customizerCanvas = byId<HTMLCanvasElement>('customizer-canvas');
+const preview = new CharacterPreview(view.renderer, profile.appearance, profile.color);
+preview.enableDrag(lobbyCanvas);
+preview.enableDrag(customizerCanvas);
+preview.showOn(lobbyCanvas);
+
+const customizer = new CustomizerScreen(profile.appearance, {
+  onChange: (appearance) => preview.setAppearance(appearance),
+  onCommit(appearance) {
+    profile.appearance = appearance;
+    saveProfile(profile);
+    viewModel.setAppearance(appearance);
+    net.customize(appearance);
+  },
+  onMove: (move) => preview.setMove(move),
+  onClose() {
+    preview.setMove('stand');
+    preview.showOn(lobbyCanvas);
+  },
+});
+byId('lobby-customize').addEventListener('click', () => {
+  customizer.open();
+  preview.showOn(customizerCanvas);
+});
 
 const hotbar = new Hotbar(icons, [byId('hud-hotbar'), byId('inv-hotbar')], (slot, uid) => {
   const item = inventory.items.find((i) => i.uid === uid);
@@ -473,7 +516,7 @@ function handleChatInput(text: string): void {
 
 // ------------------------------------------------------------------ net --
 
-const net = new NetClient(profile.name, profile.color, {
+const net = new NetClient(profile, {
   onStatus(status, detail) {
     connection = { status, detail };
     refreshPill();
@@ -552,7 +595,10 @@ const net = new NetClient(profile.name, profile.color, {
     const s = match.predictor.state;
     combatHud.feedback(payload, s.x, s.z);
     for (const hit of payload.hits) if (hit.dmg > 0) sfx.hit(hit.kill);
-    if (payload.hurts.some((h) => h.amount > 0)) sfx.hurt();
+    if (payload.hurts.some((h) => h.amount > 0)) {
+      sfx.hurt();
+      match.localModel.hit();
+    }
   },
   onKillfeed(payload) {
     combatHud.addKill(payload, myId);
@@ -585,8 +631,8 @@ function applyLobby(state: LobbyState): void {
     for (const [id, remote] of match.remotes) {
       const info = nameOf(id);
       if (info) {
-        remote.model.setColor(info.color);
-        remote.tag.set(info.name, info.color, remote.hp, remote.maxHp);
+        remote.model.setAppearance(info.appearance);
+        refreshTag(id, remote);
       }
     }
   }
@@ -594,9 +640,9 @@ function applyLobby(state: LobbyState): void {
 
 function enterMatch(start: MatchStartPayload): void {
   if (match) leaveMatch();
+  customizer.close();
   ensureMall(start.seed);
-  const me = myId ? nameOf(myId) : undefined;
-  const localModel = new CharacterModel(me?.color ?? profile.color);
+  const localModel = new CharacterModel(profile.appearance);
   localModel.root.visible = false;
   view.scene.add(localModel.root);
   const predictor = new Predictor(start.spawn);
@@ -606,6 +652,7 @@ function enterMatch(start: MatchStartPayload): void {
   view.scene.add(fx.root);
   const combatFx = new CombatFx();
   combatFx.colorOf = (id) => nameOf(id)?.color ?? '#ffffff';
+  combatFx.appearanceOf = (id) => nameOf(id)?.appearance ?? DEFAULT_APPEARANCE;
   view.scene.add(combatFx.root);
   const robots = new RobotsView();
   view.scene.add(robots.root);
@@ -667,6 +714,12 @@ function leaveMatch(): void {
   chat.setLobbyMode(true);
   lobbyScreen.show(true);
   if (lobby) ensureMall(lobby.settings.seed);
+  // A change made in the last moment before the match started was refused (no
+  // changing clothes during a match), so the others still see your old look.
+  const known = myId ? nameOf(myId)?.appearance : undefined;
+  if (known && JSON.stringify(known) !== JSON.stringify(profile.appearance)) {
+    net.customize(profile.appearance);
+  }
 }
 
 function removeRemote(remote: Remote): void {
@@ -692,6 +745,8 @@ function applySnapshot(snapshot: SnapshotPayload): void {
     match.wasDead = dead;
     match.localModel.dead = dead;
     match.localModel.held = snapshot.you.combat.weapon;
+    match.localModel.using = snapshot.you.status.using !== null;
+    match.localModel.fusing = fusionPanel.isSpinning;
     match.localModel.protectedNow = snapshot.you.combat.protectedUntil > snapshot.t;
     match.localModel.hovering = snapshot.you.state.hovering;
   }
@@ -723,17 +778,17 @@ function applySnapshot(snapshot: SnapshotPayload): void {
       const info = nameOf(p.id);
       remote = {
         buffer: new SnapshotBuffer(),
-        model: new CharacterModel(info?.color ?? '#ffffff'),
+        model: new CharacterModel(info?.appearance ?? DEFAULT_APPEARANCE),
         tag: new NameTag(),
         lastSeen: now,
         hp: p.hp,
         maxHp: p.maxHp,
         using: p.using,
+        fusing: p.fus,
         dead: p.dead,
       };
       const gear = match.gear.get(p.id);
       if (gear) remote.model.setGear(gear);
-      remote.tag.set(info?.name ?? p.id, info?.color ?? '#ffffff', p.hp, p.maxHp);
       view.scene.add(remote.model.root, remote.tag.sprite);
       match.remotes.set(p.id, remote);
     }
@@ -743,18 +798,19 @@ function applySnapshot(snapshot: SnapshotPayload): void {
     remote.buffer.push(snapshot.t, p);
     remote.lastSeen = now;
     remote.model.using = p.using;
+    remote.model.fusing = p.fus;
     remote.model.dead = p.dead;
     remote.model.held = p.w;
     remote.model.protectedNow = p.prot;
     remote.model.hovering = p.hov;
     remote.model.emp = p.emp;
-    remote.tag.sprite.visible = !p.dead;
-    if (p.hp !== remote.hp || p.maxHp !== remote.maxHp) {
-      remote.hp = p.hp;
-      remote.maxHp = p.maxHp;
-      const info = nameOf(p.id);
-      remote.tag.set(info?.name ?? p.id, info?.color ?? '#ffffff', p.hp, p.maxHp);
-    }
+    // Less health than a moment ago = they got hit: flinch. No extra message needed.
+    if (p.hp < remote.hp - 0.5 && !p.dead) remote.model.hit();
+    remote.hp = p.hp;
+    remote.maxHp = p.maxHp;
+    remote.using = p.using;
+    remote.fusing = p.fus;
+    refreshTag(p.id, remote);
   }
 }
 
@@ -812,6 +868,11 @@ input.onLockError = () =>
 input.onWheel = () => switchWeapon();
 
 window.addEventListener('keydown', (event) => {
+  if (customizer.isOpen) {
+    // Before the typing check: Esc must also work while a slider has the focus.
+    if (event.code === 'Escape') customizer.close();
+    return;
+  }
   if (isTyping()) return;
   if (match && event.code === 'Tab') {
     // Tab would normally move keyboard focus around the page.
@@ -893,6 +954,7 @@ const remoteSample: RemoteSample = {
   yaw: 0,
   pitch: 0,
   crouching: false,
+  grounded: true,
   speed: 0,
 };
 const camPos = new Vector3();
@@ -920,6 +982,7 @@ view.renderer.setAnimationLoop(() => {
     const cx = (a.minX + a.maxX) / 2;
     view.camera.position.set(cx + Math.cos(orbit) * 26, 8, Math.sin(orbit) * 12);
     view.camera.lookAt(cx, 3, 0);
+    preview.render(frameDt);
   }
 
   view.update(nowMs / 1000);
@@ -956,6 +1019,7 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   const dead = (m.combat?.dead ?? null) !== null;
   m.localModel.root.visible = rig.thirdPerson || dead;
   if (rig.thirdPerson || dead) {
+    m.localModel.grounded = s.grounded;
     m.localModel.update(
       fx,
       fy,
@@ -979,10 +1043,14 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
     }
     const r = remote.buffer.sample(renderTime, remoteSample);
     if (!r) continue;
+    remote.model.grounded = r.grounded;
     remote.model.update(r.x, r.y, r.z, r.yaw, r.pitch, r.crouching, r.speed, frameDt);
-    const headTop = r.y + (r.crouching ? MOVEMENT.CROUCH_HEIGHT : MOVEMENT.STAND_HEIGHT) + 0.25;
+    const bodyTop = r.crouching ? MOVEMENT.CROUCH_HEIGHT : MOVEMENT.STAND_HEIGHT;
+    // + room for hats and hair.
+    const headTop = r.y + bodyTop * remote.model.height + 0.3;
     const distance = camPos.distanceTo(remote.model.root.position);
     remote.tag.place(r.x, headTop, r.z, distance);
+    if (remote.dead) remote.tag.sprite.visible = false;
   }
 
   // --- Items: animate, find what's under the crosshair, update the HUD. ---

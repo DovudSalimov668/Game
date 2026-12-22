@@ -11,7 +11,7 @@ export const GAME_TITLE = 'Overclock Mall';
  * still open after you update the server then gets a clear "please refresh"
  * error instead of strange bugs caused by mismatched messages.
  */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** Mall seed used when the host doesn't choose one (Phase 2 adds a lobby picker). */
 export const DEFAULT_MALL_SEED = 'overclock';

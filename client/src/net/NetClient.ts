@@ -2,6 +2,7 @@ import {
   PING_INTERVAL_MS,
   PROTOCOL_VERSION,
   type AdminCommand,
+  type Appearance,
   type ChatMessage,
   type ClientToServerEvents,
   type DeathPayload,
@@ -27,6 +28,7 @@ import {
   type WorldItemsPayload,
 } from '@overclock/shared';
 import { io, type Socket } from 'socket.io-client';
+import type { Profile } from '../profile';
 import { ServerClock } from './clock';
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -80,7 +82,12 @@ export class NetClient {
   private snapshotCount = 0;
   private snapshotBytes = 0;
 
-  constructor(name: string, color: string, events: NetEvents) {
+  /**
+   * `profile` is read again on every (re)connect: if the server restarts, you
+   * come back with the name and character you have now, not the ones you had
+   * when the page loaded.
+   */
+  constructor(profile: Readonly<Profile>, events: NetEvents) {
     // `io()` with no URL = same origin as the page (server in production,
     // Vite's proxy in dev).
     this.socket = io({ reconnectionDelay: 500, reconnectionDelayMax: 2000 });
@@ -96,7 +103,7 @@ export class NetClient {
       const sentAt = performance.now();
       socket
         .timeout(5000)
-        .emit('hello', { protocolVersion: PROTOCOL_VERSION, name, color }, (err, result) => {
+        .emit('hello', { protocolVersion: PROTOCOL_VERSION, ...profile }, (err, result) => {
           if (err) return events.onStatus('offline', 'server did not answer');
           if (!result.ok) {
             events.onStatus('offline', result.error);
@@ -165,6 +172,9 @@ export class NetClient {
 
   setProfile(name: string, color: string): void {
     this.socket.emit('setProfile', { name, color });
+  }
+  customize(appearance: Appearance): void {
+    this.socket.emit('customizeUpdate', appearance);
   }
   setReady(ready: boolean): void {
     this.socket.emit('setReady', ready);

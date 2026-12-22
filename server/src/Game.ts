@@ -973,6 +973,7 @@ function publicSnapshot(player: GamePlayer, now: number): PlayerSnapshot {
     hp: round(player.status.hp, 1),
     maxHp: maxHpOf(player.status),
     using: player.status.using !== null,
+    fus: player.fusion !== null,
     dead: player.combat.dead !== null,
     prot: player.combat.protectedUntil > now,
     w: player.combat.weapon,

@@ -4,6 +4,7 @@
 export * from './constants';
 export * from './rng';
 export * from './logic/names';
+export * from './logic/appearance';
 export * from './logic/movement';
 export * from './logic/items';
 export * from './logic/fusion';

@@ -18,6 +18,7 @@ import {
   MAX_PLAYERS,
   MOVEMENT,
   PROTOCOL_VERSION,
+  randomAppearance,
   type ClientToServerEvents,
   type InputCommand,
   type ServerToClientEvents,
@@ -69,9 +70,12 @@ class Bot {
     this.socket = io(url, { transports: ['websocket'], reconnection: false });
 
     this.socket.on('connect', async () => {
-      const result = await this.socket
-        .timeout(5000)
-        .emitWithAck('hello', { protocolVersion: PROTOCOL_VERSION, name: this.name, bot: true });
+      const result = await this.socket.timeout(5000).emitWithAck('hello', {
+        protocolVersion: PROTOCOL_VERSION,
+        name: this.name,
+        appearance: randomAppearance(Math.random),
+        bot: true,
+      });
       if (!result.ok) {
         console.error(`${this.name}: refused: ${result.error}`);
         this.socket.disconnect();

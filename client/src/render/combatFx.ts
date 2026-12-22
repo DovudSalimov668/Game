@@ -19,7 +19,14 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three';
-import type { DeployableView, FxEvent, ProjectileView, ZoneView } from '@overclock/shared';
+import {
+  DEFAULT_APPEARANCE,
+  type Appearance,
+  type DeployableView,
+  type FxEvent,
+  type ProjectileView,
+  type ZoneView,
+} from '@overclock/shared';
 import { CharacterModel } from './characterModel';
 
 /**
@@ -107,6 +114,8 @@ export class CombatFx {
 
   /** Colors of players by id (decoys look like their owner). */
   colorOf: (id: string) => string = () => '#ffffff';
+  /** Phase 7: characters of players by id (a decoy is a copy of its owner). */
+  appearanceOf: (id: string) => Appearance = () => ({ ...DEFAULT_APPEARANCE });
 
   constructor() {
     const lineGeometry = new BufferGeometry();
@@ -374,12 +383,14 @@ export class CombatFx {
     let character: CharacterModel | undefined;
     if (d.k === 'decoy') {
       // A hologram of its owner, a little see-through and blue.
-      character = new CharacterModel(this.colorOf(d.owner));
+      character = new CharacterModel(this.appearanceOf(d.owner));
       character.root.traverse((o) => {
         const mesh = o as Mesh;
         if (mesh.isMesh) {
           mesh.material = new MeshBasicMaterial({
             color: this.colorOf(d.owner),
+            // Only the face has a texture: keep it, so the hologram has eyes.
+            map: (mesh.material as MeshLambertMaterial).map ?? null,
             transparent: true,
             opacity: 0.55,
             blending: AdditiveBlending,

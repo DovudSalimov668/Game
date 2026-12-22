@@ -180,11 +180,14 @@
         <div class="lobby-grid">
           <section>
             <h2>You</h2>
+            <!-- Phase 7: your character, turning slowly. Drag to turn it yourself. -->
+            <canvas id="lobby-preview" class="lobby-preview" title="Drag to turn"></canvas>
+            <button id="lobby-customize" class="btn" type="button">Customize character</button>
             <label class="field"
               >Name <input id="lobby-name" maxlength="16" autocomplete="off" spellcheck="false"
             /></label>
             <div class="field">
-              Color
+              Name color
               <div id="lobby-colors" class="swatches"></div>
             </div>
             <button id="lobby-ready" class="btn" type="button">Ready</button>
@@ -224,6 +227,29 @@
       </div>
     </div>
 
+    <!-- Phase 7: the character customizer (opened from the lobby). -->
+    <div id="customizer" role="dialog" aria-labelledby="customizer-title" hidden>
+      <div class="customizer-card">
+        <div class="fusion-head">
+          <h2 id="customizer-title">Your character</h2>
+          <button id="customizer-random" class="btn small" type="button">Randomize</button>
+          <button id="customizer-done" class="btn small primary" type="button">Done</button>
+        </div>
+        <div class="customizer-body">
+          <section class="customizer-stage">
+            <canvas id="customizer-canvas" title="Drag to turn"></canvas>
+            <div id="customizer-moves" class="chips"></div>
+            <p class="hint">Drag the character to turn it. The moves only play here.</p>
+          </section>
+          <section id="customizer-options" class="customizer-options"></section>
+        </div>
+        <p class="hint">
+          Saved in this browser. Looks never change your hit box: slim or bulky, everyone is equally
+          easy to hit.
+        </p>
+      </div>
+    </div>
+
     <!-- Chat (bottom-left). -->
     <div id="chat">
       <ol id="chat-log"></ol>
@@ -239,7 +265,7 @@
     <div id="play-prompt" hidden>
       <div class="card">
         <h1>OVERCLOCK MALL</h1>
-        <p class="tagline">Phase 5 · combat and equipment</p>
+        <p class="tagline">Phase 7 · character customization</p>
         <button id="play-button" type="button">Click to play</button>
         <p id="play-message" class="message"></p>
         <table class="controls">

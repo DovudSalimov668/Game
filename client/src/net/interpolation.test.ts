@@ -14,6 +14,7 @@ const snap = (x: number, yaw = 0) => ({
   hp: 100,
   maxHp: 100,
   using: false,
+  fus: false,
   dead: false,
   prot: false,
   w: 0 as const,
@@ -28,6 +29,7 @@ const out = (): RemoteSample => ({
   yaw: 0,
   pitch: 0,
   crouching: false,
+  grounded: true,
   speed: 0,
 });
 
