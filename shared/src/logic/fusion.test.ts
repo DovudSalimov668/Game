@@ -15,6 +15,7 @@ import {
   powerStars,
   rerollAffixes,
   riskText,
+  missingWeaponStats,
   validateFusionData,
   validateFusionInput,
 } from './fusion';
@@ -68,6 +69,13 @@ describe('fusion data', () => {
     expect(FUSED_BASES.length).toBeGreaterThanOrEqual(40);
     expect(AFFIXES.length).toBeGreaterThanOrEqual(25);
     expect(JACKPOTS.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it('reports a melee weapon with "range" instead of "reach"', () => {
+    expect(missingWeaponStats('x', 'melee', { damage: 1, rate: 1, range: 2 })).toEqual([
+      'x: a melee weapon needs the stat "reach"',
+    ]);
+    expect(missingWeaponStats('x', 'armor', { armor: 1 })).toEqual([]);
   });
 
   it('has positive, mixed and cursed affixes', () => {

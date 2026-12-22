@@ -1,91 +1,118 @@
 # Overclock Mall
 
-A 3D first/third-person **LAN multiplayer** scavenger-crafting-combat game for the browser.
-2 to 4 friends (up to 8) explore a giant electronics megamall after closing time, scavenge parts,
-fuse them into random weapons and gadgets, eat samsa and chocolate milk, and fight robots and each
-other.
+![The atrium of the mall at night, seen from the first floor](docs/images/atrium.jpg)
 
-> **Status: Phase 9** (polish: settings, sound, maps, pings). The mall has four floors and a
-> basement with 69 stores, a Central Asian food court, a parking garage and a warehouse, connected by
-> escalators, stairs and elevators. You design your own character, pick up parts and food (E), carry
-> them in a 30 kg backpack (Tab) and eat for buffs. At a Fusion Workbench (F) any 2-4 parts fuse into
-> a random, one-of-a-kind item: 44 item bases, 33 affixes, 12 legendary jackpots. Equip what you fuse
-> (8 slots) and fight each other and the rogue robots: robo-vacuum swarms, security drones, mannequins
-> that move when you don't look, the Mall Cop Mech, and the Janitor, who guards the key to a secret
-> room. Everything you do scores points until the mall closes; then the best three stand on the podium.
-> The game is built phase by phase (see `GAME_PROMPT.md`, Section 14; each phase has a guide in
-> `docs/guides/`).
+A 3D multiplayer game for a **LAN party**, played in the browser. You and your friends are locked in a
+giant electronics mall after closing time. Collect parts, throw 2 to 4 of them into a Fusion Workbench,
+and get a random weapon, armor or gadget that nobody has ever had before. Fight rogue robots and each
+other, eat samsa when it hurts, and have the most points when the mall closes.
 
----
+- **2 to 4 players, up to 8**, on the same Wi-Fi. One laptop hosts, everyone else opens a link.
+- **Nothing to install for your friends**, and no internet needed while you play.
+- Everything is made from code: the mall, the characters, the sounds and the music.
 
-## 1. What you need
+## Screenshots
 
-| Tool    | Version                                 | Check with      | Install on Windows                 |
-| ------- | --------------------------------------- | --------------- | ---------------------------------- |
-| Node.js | **22.12 or newer** (24 LTS recommended) | `node -v`       | `winget install OpenJS.NodeJS.LTS` |
-| npm     | comes with Node                         | `npm -v`        | (installed with Node)              |
-| Git     | any recent                              | `git --version` | `winget install Git.Git`           |
-| Browser | Chrome, Edge or Firefox                 |                 |                                    |
+|                                                                                    |                                                                         |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| ![A legendary item comes out of the workbench](docs/images/fusion.jpg)             | ![The Janitor attacks with its mop](docs/images/janitor.jpg)            |
+| **Fusion:** nobody knows what comes out, not even the server until the last moment | **The Janitor** guards the key to a secret room                         |
+| ![Shashlik grill and plov center](docs/images/food-court.jpg)                      | ![The winners on the podium](docs/devlog/reference/phase-8-results.png) |
+| **The food court:** plov, samsa, shashlik, lagman                                  | **The podium** after 10 or 15 minutes                                   |
+| ![The full map with store names](docs/devlog/reference/phase-9-map.png)            | ![Four different characters](docs/devlog/reference/phase-7-styles.png)  |
+| **69 stores** on four floors and a basement                                        | **Your own character**, designed in the lobby                           |
 
-After installing anything, **close and reopen PowerShell** so it finds the new programs.
+## Host a game in 5 minutes
 
-## 2. Install (once)
+Only the host does this. You need a Windows, Mac or Linux laptop.
 
-Open PowerShell **in the project folder** (the one with this README):
+**1. Install Node.js** (the LTS version; it must be 22.12 or newer) and Git. In PowerShell:
+
+```powershell
+winget install OpenJS.NodeJS.LTS
+```
+
+```powershell
+winget install Git.Git
+```
+
+Then **close PowerShell and open it again**, so it finds the new programs. `node -v` should print
+v22.12 or higher.
+
+**2. Get the game** and its libraries (about 220 MB on disk):
+
+```powershell
+git clone -b phase-7-character-customization https://github.com/DovudSalimov668/Game.git overclock-mall
+```
+
+```powershell
+cd overclock-mall
+```
 
 ```powershell
 npm install
 ```
 
-This downloads all libraries for the three workspaces (`shared`, `server`, `client`) into one
-`node_modules` folder.
+**3. Start it:**
 
-## 3. Scripts
+```powershell
+npm run host
+```
 
-Run all of these from the project root folder.
+After about 10 seconds it prints an address and a QR code:
 
-| Command              | What it does                                                                                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run dev`        | Development mode: game server on port 3000 with auto-restart, plus Vite on port **5173** with hot reload. Open `http://localhost:5173`.                      |
-| `npm run host`       | **LAN party mode**: builds everything, then serves the game on port **3000** and prints the address + QR code for your friends.                              |
-| `npm start`          | Same as `host` but skips the build (use after you've built once).                                                                                            |
-| `npm run bots -- 4`  | Connects 4 fake players for load testing (up to 7 next to you). Add `--url http://IP:3000` to target another laptop, `--fight` to make them chase and punch. |
-| `npm run fusion-sim` | Simulates 10,000 fusions for four kinds of input and prints tiers, categories and jackpots. Add `-- --n 50000` or `-- --bias 0`.                             |
-| `npm run build`      | Type-check, then build the client (`client/dist`) and server (`server/dist`).                                                                                |
-| `npm test`           | Run all unit + integration tests once (Vitest).                                                                                                              |
-| `npm run test:watch` | Re-run tests whenever you save a file.                                                                                                                       |
-| `npm run lint`       | ESLint over the whole project.                                                                                                                               |
-| `npm run format`     | Auto-format every file with Prettier.                                                                                                                        |
-| `npm run check`      | Everything a CI server would check: types, lint, formatting, tests.                                                                                          |
+```text
+  Players join at:
+    http://192.168.1.42:3000   (Wi-Fi: Wi-Fi  <- give this one to your friends)
+```
 
-## 4. Hosting a LAN game
+If Windows asks whether Node.js may use the network, tick **Private networks** and click Allow.
 
-1. Make sure your Wi-Fi network is set to **Private** and port 3000 is allowed in the firewall
-   (Section 5, one-time setup).
-2. Run `npm run host`.
-3. The console prints something like:
+**4. Open the address** on your own laptop, and give it to everyone on the same Wi-Fi. Done. `Ctrl+C` in
+PowerShell stops the server.
 
-   ```text
-     Players join at:
-       http://192.168.1.42:3000   (Wi-Fi: Wi-Fi  <- give this one to your friends)
-   ```
+Can't they open the page? That's almost always the Windows firewall or the network type. The fix takes
+one minute: [Windows network setup](#windows-network-setup-once-host-only).
 
-   plus a QR code. Friends on the **same Wi-Fi** open that address in their browser.
+## The LAN party, step by step
 
-4. Press `Ctrl+C` to stop the server.
+1. **Before your friends arrive:** do the steps above once, and the [Windows network
+   setup](#windows-network-setup-once-host-only). Test with a second laptop if you can.
+2. **Plug in the host laptop.** On battery, Windows slows down the processor, and everybody feels it.
+3. Everybody joins the **same Wi-Fi**. University and café networks often block laptops from seeing each
+   other. A phone hotspot works.
+4. Everybody opens the address, picks a name and a color, and clicks **Customize character**.
+5. The host picks the **mall seed** (any word; the same word always gives the same mall), 10 or 15
+   minutes, and how strong the robots are. **Easy** is best for the first match.
+6. Everybody clicks **Ready**, and the host clicks **Start match**. Late friends can still join.
+7. New players get five short tips in their first match, so you don't have to explain anything.
 
-**Lobby.** Everyone enters a name, picks a color and designs a character (**Customize character**;
-it's saved in your browser). The host (the player on the host laptop, or
-the first to join) picks the mall seed, match length (10 or 15 minutes) and robot difficulty (easy,
-normal or hard: robot health, damage, numbers and reaction time), and presses **Start** once
-everyone is **Ready**. Late joiners can jump into a
-running match. Host chat commands: `/end` ends the match, `/kick Name` removes a player.
+Host commands in the chat (press Enter): `/end` ends the match, `/kick Name` removes a player.
 
-**Mall Mayhem.** Whoever has the most points when the mall closes wins: 100 for knocking out a player
-(50 more for ending a streak of 3), 10 to 150 for robots, 5 to 55 for a fusion, 200 more for a jackpot,
-and 10 or 25 for finding a Prototype or Quantum part.
+## How to play
 
-## 4b. Controls
+1. **Collect.** Parts glow on the shelves. The color is the rarity: gray Refurbished, green Stock, blue
+   Overclocked, purple Prototype, orange Quantum.
+2. **Fuse.** Bring 2 to 4 parts to a workbench (the pink ◆ on the map). WHAT you get is random. HOW
+   STRONG it is depends on your parts. Fusing is loud: robots come to look.
+3. **Wear it.** Open the backpack, double-click the item.
+4. **Eat.** Chocolate milk heals, plov heals a lot but slowly, kompot makes you fast, green tea cools
+   you down.
+5. **Fight and explore.** Sealed boxes, elevators, two bosses in the basement, and a room that isn't on
+   the map.
+
+| Points    | For                                                                         |
+| --------- | --------------------------------------------------------------------------- |
+| 100       | knocking out a player (+50 if they had a streak of 3 or more)               |
+| 10 to 150 | a robot (vacuum 10, drone 40, mannequin 60, Mall Cop Mech 120, Janitor 150) |
+| 5 to 55   | a fusion, more for rarer results                                            |
+| +200      | a legendary jackpot                                                         |
+| 10 or 25  | finding a Prototype or Quantum part                                         |
+
+Being knocked out costs no points, but you drop about 30% of your parts in a bag. Your gear and your
+food stay with you, and you're back after 5 seconds.
+
+## Controls
 
 | Key              | Action                                                                    |
 | ---------------- | ------------------------------------------------------------------------- |
@@ -117,18 +144,57 @@ and 10 or 25 for finding a Prototype or Quantum part.
 | Esc              | Release the mouse; the pause screen has the settings                      |
 
 **Settings** (in the lobby and on the pause screen): graphics Low, Medium or High, field of view, mouse
-speed, volumes, and every key in the table above except Esc and F3. They're saved in your browser.
-Your first match shows a few tips; you can switch them on again there.
+speed, volumes, tips, and every key above except Esc and F3. They're saved in your browser.
 
-**Mall seed.** Every player gets the same mall because the server sends only a seed. The host
-picks it in the lobby (the lobby background is a live preview). `$env:MALL_SEED="dushanbe"; npm start`
-changes the default the lobby starts with. `?name=Dovud` in the URL sets your name for that tab
-(handy for testing several tabs on one laptop).
+## Troubleshooting
 
-## 5. One-time Windows network setup (host laptop only)
+### Friends can't open the page
 
-Open **PowerShell as Administrator** (Start menu → type "PowerShell" → right-click →
-"Run as administrator").
+Go through this list from the top. Replace `192.168.1.42` with your address.
+
+**1. Is it the correct address?** Use the one marked **Wi-Fi** in the server's output. Addresses marked
+"virtual/VPN" (VirtualBox, WSL, Hyper-V, a VPN) don't work for others. To look it up yourself:
+
+```powershell
+ipconfig
+```
+
+Find "Wireless LAN adapter Wi-Fi" and its "IPv4 Address". It usually starts with `192.168.` or `10.`.
+
+**2. Does the server answer at all?** On the **host** laptop:
+
+```powershell
+Test-NetConnection 192.168.1.42 -Port 3000
+```
+
+`TcpTestSucceeded : True` means the server runs. `False` means it doesn't, or the address is wrong.
+
+**3. Does the friend's laptop reach it?** Run the same command on the **friend's** laptop.
+
+| Host  | Friend | What it means                                       | Fix                                                                                 |
+| ----- | ------ | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| True  | True   | The connection is fine                              | Check the address in the browser: `http://`, not `https://`, and `:3000` at the end |
+| True  | False  | Something in between blocks it                      | Steps 4 to 6                                                                        |
+| False | False  | The server isn't running, or it's the wrong address | Look at the server window; step 1                                                   |
+
+`ping 192.168.1.42` is a weaker test: Windows often ignores pings even when the game works. Trust
+`Test-NetConnection`.
+
+**4. Firewall or "Public" network.** The most common reason. Do the [Windows network
+setup](#windows-network-setup-once-host-only) below.
+
+**5. VPN.** A VPN on the host or on the friend's laptop can swallow local traffic. Disconnect it and try
+again.
+
+**6. The router keeps laptops apart.** Guest networks and many university networks do that on purpose
+("AP isolation" or "client isolation"). You can't fix it on your laptop. Use another network: your home
+Wi-Fi (not its guest network), a phone hotspot, or the hotspot of Windows (Settings → Network & internet
+→ Mobile hotspot).
+
+### Windows network setup (once, host only)
+
+Open **PowerShell as Administrator** (Start menu → type "PowerShell" → right-click → "Run as
+administrator").
 
 **a) Set your Wi-Fi to Private.** Windows blocks most incoming connections on "Public" networks.
 
@@ -174,34 +240,119 @@ Get-NetFirewallRule -Direction Inbound | Where-Object { $_.DisplayName -like "*N
 Remove-NetFirewallRule -DisplayName "Node.js JavaScript Runtime"
 ```
 
-## 6. Quick troubleshooting
+### Lag: high ping, or you jump back while walking
 
-Full LAN troubleshooting comes in Phase 10. The most common problems:
+Press **F3** and look at these lines:
 
-| Symptom                                              | Likely cause                                  | Check                                                                                                                                                  |
-| ---------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Friend's browser spins, then "can't reach this page" | Firewall, Public network, or wrong IP         | From the friend's laptop: `Test-NetConnection 192.168.1.42 -Port 3000` (use the host's IP). `TcpTestSucceeded : False` means it's blocked on the host. |
-| Several addresses printed                            | VirtualBox/WSL/VPN adapters                   | Use the one marked **Wi-Fi**. Adapters marked "virtual/VPN" won't work.                                                                                |
-| Works at home, not at university                     | Wi-Fi "client isolation"                      | Many public/guest networks block laptop-to-laptop traffic. Use a home router or a phone hotspot.                                                       |
-| "Port 3000 is already in use"                        | Old server still running                      | The error message prints the exact commands to find and stop it.                                                                                       |
-| Status says "Version mismatch"                       | Old browser tab after an update               | Refresh with `Ctrl+F5`.                                                                                                                                |
-| `/give` says "Test cheats are off"                   | Cheats are off in a normal `npm run host`     | `$env:OVERCLOCK_CHEATS = "1"` then `npm run host` (this window only), or use `npm run dev`.                                                            |
-| Low FPS                                              | Weak or wrong graphics card                   | Settings → **Low**. Laptops with two graphics cards: Windows Settings → Display → Graphics → your browser → High performance.                          |
-| No sound                                             | Browsers wait for a click                     | Click into the page once, then check the volumes in the settings.                                                                                      |
-| No robots in the mall                                | Someone typed the `/robots off` test cheat    | `/robots on` (host, cheats on).                                                                                                                        |
-| Transport stuck on "polling"                         | Something blocks WebSockets (proxy/antivirus) | Still works, just slower. Try another network.                                                                                                         |
+| F3 shows                                  | What it means                     | Fix                                                                                                     |
+| ----------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ping` above 50 ms or jumping up and down | Weak or crowded Wi-Fi             | Move closer to the router, use its 5 GHz network, pause downloads. A cable for the host helps everyone. |
+| `server tick` above 15 ms                 | The host laptop is too slow       | Plug it in. Windows Settings → System → Power → "Best performance". Close other programs.               |
+| `KB/s in` above 60                        | Unusually much is happening       | Pick Easy or Normal robots, or fewer players. 20 to 30 is normal.                                       |
+| `last fix` often above 10 cm              | The server corrects your position | Usually follows from one of the lines above                                                             |
 
-## 7. Project layout
+### Low FPS
+
+1. **Settings → Low.** It draws about half the pixels.
+2. **Does the browser use the graphics card at all?** Open `chrome://gpu` (Edge: `edge://gpu`). "WebGL"
+   must say "Hardware accelerated". If not: browser settings → System → turn on "Use graphics
+   acceleration when available", and restart the browser.
+3. **Laptops with two graphics cards** often give the browser the weak one. Windows Settings → System →
+   Display → Graphics → add your browser → Options → **High performance**.
+4. In F3, compare `frame` with `script`. If `script` is small and `frame` is large, the graphics card is
+   the slow part (steps 1 to 3). If both are large, it's the processor: plug in the laptop and close
+   other tabs.
+
+### Everything else
+
+| Problem                                                                          | Reason and fix                                                                                      |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| "Port 3000 is already in use"                                                    | An old server is still running. The message shows the two commands to find and stop it.             |
+| "Version mismatch"                                                               | An old tab from before an update. Refresh with `Ctrl+F5`.                                           |
+| No sound                                                                         | Browsers wait for a click. Click into the page, then check the volumes in the settings.             |
+| Middle mouse does nothing on a touchpad                                          | Press **Z** to ping, or choose another key in the settings.                                         |
+| `/give` says "Test cheats are off"                                               | They're for testing. Use `npm run dev`, or `$env:OVERCLOCK_CHEATS = "1"` before `npm run host`.     |
+| "The game data has problems" at the start                                        | A mistake in a JSON file. The message names the entry. See [CONTENT.md](docs/CONTENT.md).           |
+| `npm install` warns "Unsupported engine", or the build fails with strange errors | Node.js is too old (`node -v`). Run `winget upgrade OpenJS.NodeJS.LTS`, then open a new PowerShell. |
+
+## Add your own content
+
+Most of the game is data. Nothing has to be programmed to add:
+
+| What                                             | Where                                       | Effort     |
+| ------------------------------------------------ | ------------------------------------------- | ---------- |
+| A part, a food, a store name, a brand, an affix  | one entry in `shared/src/data/*.json`       | 2 minutes  |
+| A weapon, a gadget, a legendary item             | two entries: what it is, and how it behaves | 5 minutes  |
+| Stronger or weaker robots, more or fewer of them | numbers in `robots.json`                    | 1 minute   |
+| A hairstyle, a new 3D shape                      | a few lines of TypeScript                   | 15 minutes |
+
+If something is missing or misspelled, the server doesn't start and tells you which entry is wrong.
+Step by step, with examples you can copy: **[docs/CONTENT.md](docs/CONTENT.md)**.
+
+## How it works
 
 ```text
-overclock-mall/
-├── shared/   code used by BOTH sides: constants, message types, seeded RNG, pure logic
-├── server/   Node.js + Socket.IO game server (the source of truth)
-├── client/   Vite + Three.js browser game
-├── tools/    helper scripts (e.g. evil-client.mjs for security testing)
-└── docs/     architecture, security notes, phase guides and the devlog
+ Friend's laptop                          Host laptop
+┌─────────────────────────────┐  Wi-Fi  ┌──────────────────────────────────────┐
+│ Browser                     │ ──────► │ Node.js server, port 3000            │
+│  client/  draws and predicts│ inputs  │  server/  decides everything:        │
+│  shared/  the same rules    │ ◄────── │   movement, hits, loot, fusion, score│
+└─────────────────────────────┘ 20 snap-│  shared/  the same rules             │
+                                shots/s └──────────────────────────────────────┘
 ```
 
-Each phase has a guide in `docs/guides/` (setup, reasoning, test steps). Read `docs/ARCHITECTURE.md` for how the pieces fit together and `docs/SECURITY.md` for what the
-server defends against. Game rules: `docs/FUSION.md` (fusion), `docs/COMBAT.md` (weapons and
-gear), `docs/ROBOTS.md` (robots, their AI and the pathfinding).
+- **The server decides.** Browsers send what you press, never "I hit him" or "I have a Quantum chip".
+  That's also the core of the cheat protection.
+- **The mall is a seed.** The server sends one word, and every browser builds exactly the same mall.
+- **No waiting for the server.** Your browser moves you at once with the same code the server uses, and
+  corrects itself if they disagree. Other players are drawn 100 ms in the past, so they move smoothly.
+
+| Folder    | Contents                                                            |
+| --------- | ------------------------------------------------------------------- |
+| `shared/` | Rules, data and the mall generator. Used by both sides.             |
+| `server/` | Node.js, Express and Socket.IO. The source of truth.                |
+| `client/` | Three.js, the HUD, sound. Built with Vite.                          |
+| `tools/`  | `evil-client.mjs`: attacks your own server and shows that it holds. |
+| `docs/`   | Everything below.                                                   |
+
+| Read this                                                                             | To learn about                                            |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)                                               | How the pieces fit together                               |
+| [NETCODE.md](docs/NETCODE.md)                                                         | Prediction, interpolation, messages, bandwidth            |
+| [SECURITY.md](docs/SECURITY.md)                                                       | Which cheats are stopped, how, and which aren't           |
+| [FUSION.md](docs/FUSION.md), [COMBAT.md](docs/COMBAT.md), [ROBOTS.md](docs/ROBOTS.md) | The rules and formulas                                    |
+| [CONTENT.md](docs/CONTENT.md)                                                         | Adding your own things                                    |
+| [guides/](docs/guides), [devlog/](docs/devlog)                                        | How it was built, phase by phase, with problems and fixes |
+
+## Commands for developers
+
+| Command              | What it does                                                                                                         |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `npm run host`       | Builds everything and serves the game on port 3000                                                                   |
+| `npm start`          | The same without building again                                                                                      |
+| `npm run dev`        | Development: restarts and reloads by itself. Open `http://localhost:5173`. Test cheats are on (`/help` in the chat). |
+| `npm run check`      | Types, lint, formatting and all tests                                                                                |
+| `npm test`           | Only the tests                                                                                                       |
+| `npm run bots -- 4`  | Four fake players. Add `--fight` to make them fight, `--url http://IP:3000` for another laptop.                      |
+| `npm run fusion-sim` | 10,000 fusions, to check the balance                                                                                 |
+
+`?name=Dovud` at the end of the address gives a tab its own name and character, so you can test with
+several tabs. `$env:MALL_SEED = "samsa"` sets the seed the lobby starts with.
+
+## Ideas for later
+
+Nothing here is promised. The first three are other game modes from the original plan.
+
+- A team mode, 2 against 2, with teammates on the map.
+- A survival mode: everybody together against waves of robots.
+- A battle royale, where one store after another closes its shutters.
+- Lag compensation: the server checks a shot against what the shooter saw. It makes weak Wi-Fi fairer.
+- Send only nearby loot to each browser. Today a modified browser could show all of it
+  ([SECURITY.md](docs/SECURITY.md)).
+- A room password, for networks with strangers.
+- Gamepad support, and bigger text for people who sit far from the screen.
+- Other languages, starting with Tajik, Russian and Uzbek.
+- A statistics page that remembers wins, jackpots and samsas over many evenings.
+- A weekly seed that everybody plays, with a high score table.
+- More places: a cinema, a roof with solar panels, a metro station.
+- A small Unity version that reads the same data files.

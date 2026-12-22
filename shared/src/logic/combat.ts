@@ -206,8 +206,8 @@ export const SLOT_LABELS: Readonly<Record<EquipSlot, string>> = {
   back: 'Back',
   weapon1: 'Weapon 1',
   weapon2: 'Weapon 2',
-  gadget1: 'Gadget 1 (G)',
-  gadget2: 'Gadget 2 (T)',
+  gadget1: 'Gadget 1',
+  gadget2: 'Gadget 2',
 };
 
 export function isEquipSlot(value: string): value is EquipSlot {

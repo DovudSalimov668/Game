@@ -568,6 +568,22 @@ export function collectionEntries(): readonly FusedDef[] {
 }
 
 /**
+ * Without these a weapon would quietly fall back to default numbers. The usual
+ * mistake: "range" on a melee weapon, where the length is called "reach".
+ */
+export function missingWeaponStats(
+  id: string,
+  category: string,
+  stats: Readonly<Record<string, unknown>>,
+): string[] {
+  if (category !== 'ranged' && category !== 'melee') return [];
+  const needed = ['damage', 'rate', category === 'melee' ? 'reach' : 'range'];
+  return needed
+    .filter((stat) => !(stat in stats))
+    .map((stat) => `${id}: a ${category} weapon needs the stat "${stat}"`);
+}
+
+/**
  * Checks the fusion data like validateItemData() checks the loot data: the
  * minimum counts from the spec, known stats and categories, valid ranges.
  */
@@ -594,6 +610,7 @@ export function validateFusionData(): string[] {
       if (!foods.has(food)) problems.push(`${def.id}: produces unknown food ${food}`);
     }
     if (def.produces && !def.stats.produceEvery) problems.push(`${def.id}: needs produceEvery`);
+    problems.push(...missingWeaponStats(def.id, def.category, def.stats));
   }
   const seen = new Set<string>();
   for (const a of AFFIXES) {

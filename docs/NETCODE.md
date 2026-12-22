@@ -1,7 +1,8 @@
 # Netcode
 
-How Overclock Mall keeps 2–8 browsers in sync over a LAN. Written for Phase 2; later phases add
-combat, loot and robots on top of the same pipeline.
+How Overclock Mall keeps 2–8 browsers in sync over a LAN. Phase 2
+built the pipeline; combat, loot and robots use the same one. The current version is protocol 11: Phase
+10 changed no message, but it added solid objects to the mall, and both sides must build the same mall.
 
 ## The one rule
 

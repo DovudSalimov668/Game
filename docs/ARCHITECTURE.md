@@ -1,6 +1,8 @@
 # Architecture
 
-This document grows with every phase. Phase 0 sets up the skeleton every later feature hangs on.
+How the code is organized and why. The first part explains the foundation, then every phase adds one
+section with the pieces it brought. If you only have five minutes, read "The big picture" and "Where to
+find things".
 
 ## The big picture
 
@@ -81,10 +83,13 @@ Browser → Vite :5173 (hot reload)            Browser → server :3000
 ```
 
 In both modes the browser connects to `/socket.io` on the **same origin** the page came from. That
-is why `client/src/net/connection.ts` calls `io()` with no URL, and why the server needs no CORS
+is why `client/src/net/NetClient.ts` calls `io()` with no URL, and why the server needs no CORS
 settings (see SECURITY.md).
 
-## Message flow in Phase 0
+## The first messages
+
+This is the handshake of Phase 0. `hello` and its answer still work like this; `pulse` was a test and is
+gone. All messages of today are in [NETCODE.md](NETCODE.md).
 
 ```mermaid
 sequenceDiagram
@@ -167,16 +172,16 @@ two steps, so motion stays smooth on any monitor.
 
 ### Rendering budget
 
-| Technique                                                                     | Where                              | Effect                                                    |
-| ----------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------- |
-| Static batching: all boxes of one material and floor merged into one geometry | `client/src/render/boxGeometry.ts` | ~1,400 boxes → ~25 draw calls                             |
-| World-space UVs                                                               | same                               | A 140 m floor and a 2 m bench show tiles at the same size |
-| Sign atlas: all neon signs drawn into one canvas texture                      | `client/src/render/textures.ts`    | 36 signs → 1 draw call                                    |
-| Escalators merged with `mergeGeometries`                                      | `client/src/render/mallBuilder.ts` | 4 escalators → 4 draw calls                               |
-| Self-lit materials for lamps and neon (`MeshBasicMaterial`)                   | `client/src/render/materials.ts`   | Lots of "lights" at zero lighting cost                    |
-| Few real lights, no shadows                                                   | `client/src/render/sceneSetup.ts`  | Shadows come back as an option in Phase 9                 |
-| Fog + camera far plane at 120 m                                               | same                               | Far geometry fades out and isn't drawn                    |
-| Meshes grouped per floor, shelf stock in 35 m pieces                          | `mallBuilder.ts`                   | Phase 8: 739,000 → 336,000 triangles in the busiest view  |
+| Technique                                                                     | Where                              | Effect                                                      |
+| ----------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------- |
+| Static batching: all boxes of one material and floor merged into one geometry | `client/src/render/boxGeometry.ts` | ~1,400 boxes → ~25 draw calls                               |
+| World-space UVs                                                               | same                               | A 140 m floor and a 2 m bench show tiles at the same size   |
+| Sign atlas: all neon signs drawn into one canvas texture                      | `client/src/render/textures.ts`    | 36 signs → 1 draw call                                      |
+| Escalators merged with `mergeGeometries`                                      | `client/src/render/mallBuilder.ts` | 4 escalators → 4 draw calls                                 |
+| Self-lit materials for lamps and neon (`MeshBasicMaterial`)                   | `client/src/render/materials.ts`   | Lots of "lights" at zero lighting cost                      |
+| Few real lights, no shadows                                                   | `client/src/render/sceneSetup.ts`  | Phase 9 added soft shadows as decals, and real ones on High |
+| Fog + camera far plane at 120 m                                               | same                               | Far geometry fades out and isn't drawn                      |
+| Meshes grouped per floor, shelf stock in 35 m pieces                          | `mallBuilder.ts`                   | Phase 8: 739,000 → 336,000 triangles in the busiest view    |
 
 Press **F3** in the game to see draw calls and triangles live. Phase 1 had about 30 calls and 16k
 triangles; the full mall of Phase 8 has 105-163 calls and 230k-336k triangles. After the
@@ -421,6 +426,26 @@ localStorage ─ repairAppearance() ─► profile ─ hello / customizeUpdate �
 - What gets drawn is decided in three places: `MallView.cull` (floors, shelves, stock), `itemFilter` in
   `main.ts` (loot), and Three.js itself (whatever is outside the view).
 
-## Planned (later phases)
+## Phase 10: the last pieces
 
-- Phase 10: final docs.
+- `mallgen/furniture.ts` adds the basement workbench and the info boards to a finished mall. It tries a
+  fixed list of places and takes the first free one. Without random numbers, older seeds keep their mall.
+- `render/infoBoards.ts` paints the boards with the same `MapPainter` as the map on M.
+- The server checks all data files when it starts (`validateItemData`, `validateFusionData`,
+  `validateCombatData`, `validateRobotData`) and names the broken entry.
+
+## Where to find things
+
+| I want to change...                  | Look in                                                             |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| An item, a store name, a chance      | `shared/src/data/*.json`, see [CONTENT.md](CONTENT.md)              |
+| How you move or jump                 | `shared/src/logic/movement.ts`, numbers in `constants.ts`           |
+| The mall                             | `shared/src/mallgen/`, its look in `client/src/render/mallStyle.ts` |
+| Fusion                               | `shared/src/logic/fusion.ts`                                        |
+| Damage, heat, gadgets                | `shared/src/logic/combat.ts`, `server/src/systems/combat.ts`        |
+| Robots                               | `server/src/systems/robots.ts`, [ROBOTS.md](ROBOTS.md)              |
+| Points and results                   | `shared/src/logic/score.ts`, `server/src/systems/score.ts`          |
+| A message between browser and server | `shared/src/types/messages.ts`, `server/src/validation.ts`          |
+| Something on the screen              | `client/src/ui/`, `client/index.html`, `client/src/style.css`       |
+| Keys and settings                    | `client/src/player/bindings.ts`, `client/src/settings.ts`           |
+| Sound and music                      | `client/src/audio/`                                                 |

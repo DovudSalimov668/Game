@@ -118,7 +118,7 @@ it. EMP stops all gadgets while it lasts.
 | --------------------------------- | ------------------------------------------------------------------------------- |
 | Memory Leak Grenade               | thrown; leaves a puddle that hurts and slows (35%)                              |
 | EMP Grenade                       | thrown; EMPs everyone in the radius and stuns enemy turrets/vacuums             |
-| Wi-Fi Scanner                     | marks enemies within its radius through walls (cyan diamonds)                   |
+| Wi-Fi Scanner                     | marks enemies (cyan) and loot from Overclocked up (rarity color) through walls  |
 | Hologram Decoy                    | a see-through copy of you; enemies' shots and drones go for it; one hit pops it |
 | Mini Turret                       | shoots the nearest enemy in sight within 20 m; 60 HP                            |
 | Router Teleporter                 | jumps you forward up to its range, stopping before walls                        |

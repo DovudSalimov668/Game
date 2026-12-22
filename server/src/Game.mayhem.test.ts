@@ -8,6 +8,7 @@ import {
   INTERACT,
   mulberry32,
   PA_CALLS,
+  difficultyScale,
   ROBOT_DEFS,
   SCORING,
   type Appearance,
@@ -297,7 +298,9 @@ describe('the Janitor Unit', () => {
     game.robots.setMode('off');
     for (const id of ['p1', 'p2', 'p3', 'p4']) game.addPlayer(id);
     const four = game.robots.spawnNear('janitor', -31, B, 28, 0)!;
-    expect(four.maxHp).toBe(solo + 3 * ROBOT_DEFS.janitor.hpPerPlayer!);
+    // Scaled by difficulty, so tuning robots.json doesn't break this test.
+    const extra = 3 * ROBOT_DEFS.janitor.hpPerPlayer! * difficultyScale('normal').hp;
+    expect(Math.abs(four.maxHp - (solo + extra))).toBeLessThanOrEqual(1); // rounding
   });
 
   it('throws soap with a warning; standing in it hurts and slows', () => {

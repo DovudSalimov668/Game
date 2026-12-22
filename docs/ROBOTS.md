@@ -81,7 +81,7 @@ Why a state machine: each state answers one question ("what am I doing right now
 lines of code, and the transitions are easy to read and test. A robot never needs to remember more
 than its state, its target, the last place it saw that target and its path.
 
-**Noise.** Shots (32 m), punches (12 m), explosions (40 m) and sprinting footsteps (9 m) are
+**Noise.** Shots (32 m), punches (12 m), explosions (40 m), a running fusion (24 m) and sprinting footsteps (9 m) are
 "noise". Robots within that distance × their hearing (vacuums 100%, mannequins 60%, Mech 50%,
 drones 40%) come to look. Walking quietly is a real tactic now.
 

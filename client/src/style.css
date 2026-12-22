@@ -3073,3 +3073,28 @@ kbd {
     animation: none;
   }
 }
+
+/* "No parts in your backpack": a sentence, not a column of words. */
+.fusion-list > :not(.slot) {
+  grid-column: 1 / -1;
+}
+
+/* Laptop screens: the result must be readable without scrolling. */
+.fusion-result:not([hidden]) ~ .hint {
+  display: none;
+}
+
+@media (max-height: 800px) {
+  .fusion-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+
+  .fusion-reel {
+    width: 92px;
+    height: 92px;
+  }
+
+  .fusion-result:not([hidden]) {
+    font-size: 12px;
+  }
+}

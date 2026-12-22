@@ -2,7 +2,8 @@
 
 The game runs on a home or dorm Wi-Fi between friends, but the design still assumes **any client
 may be malicious**: anyone can open DevTools and send hand-crafted Socket.IO messages. This file
-lists what the design prevents and what it doesn't. It grows every phase.
+lists what the design prevents and what it doesn't. The
+sections follow the phases in which the code was written.
 
 ## In place since Phase 0
 
@@ -165,5 +166,5 @@ someone who modifies the client.
 - **Aimbots / macros**: the server can check that inputs are physically possible (rates, ranges),
   but can't tell a perfect human from a script. The look direction is part of every input, so an
   aimbot that snaps to heads is indistinguishable from very fast hands.
-- **Wi-Fi Scanner marks** are drawn by the client from positions it already receives (within 90 m).
+- **Wi-Fi Scanner marks** (enemies and loot) are drawn by the client from positions it already receives (within 90 m).
   A cheater could draw them all the time; that's the same ESP limit as above.

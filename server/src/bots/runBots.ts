@@ -9,8 +9,7 @@
  * They speak exactly the same protocol as the browser (hello, input batches,
  * snapshots), so the server can't tell them apart except for the `bot` flag
  * (which only stops them becoming host). Every 5 seconds they print how many
- * snapshots per second they receive and how many bytes that costs: the
- * numbers we need for the Phase 9 performance pass.
+ * snapshots per second they receive and how many bytes that costs.
  */
 import {
   BUTTON,

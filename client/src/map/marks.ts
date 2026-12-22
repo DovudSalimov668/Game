@@ -4,6 +4,7 @@ import {
   MARK,
   rarityOf,
   ROBOT_DEFS,
+  withRarity,
   type MarkPayload,
   type MarkTarget,
   type RobotKind,
@@ -64,7 +65,7 @@ export function markText(mark: MarkPayload, nameOf: (id: string) => string): str
     case 'item': {
       if (mark.what === LOOT_BAG_ID) return 'Loot bag';
       const name = getItemDef(mark.what ?? '')?.name ?? 'Item';
-      return mark.tier && mark.tier > 1 ? `${rarityOf(mark.tier).name} ${name}` : name;
+      return mark.tier && mark.tier > 1 ? withRarity(mark.tier, name) : name;
     }
     case 'robot':
       return ROBOT_DEFS[mark.what as RobotKind]?.name ?? 'Robot';

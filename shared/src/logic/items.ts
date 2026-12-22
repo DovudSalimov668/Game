@@ -446,7 +446,13 @@ export function itemDisplayName(item: Pick<ItemInstance, 'defId' | 'tier' | 'fus
   const def = DEFS.get(item.defId);
   if (!def) return 'Unknown item';
   if (def.kind === 'consumable') return def.name;
-  return `${rarityOf(item.tier).name} ${def.name}`;
+  return withRarity(item.tier, def.name);
+}
+
+/** "Prototype GPU", but "Quantum Chip" and not "Quantum Quantum Chip". */
+export function withRarity(tier: number, name: string): string {
+  const rarity = rarityOf(tier).name;
+  return name.startsWith(`${rarity} `) ? name : `${rarity} ${name}`;
 }
 
 /** Total weight of an item stack in kg. */

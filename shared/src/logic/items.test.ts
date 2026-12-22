@@ -178,3 +178,11 @@ describe('rollLoot', () => {
     expect(makeItem('quantum_toaster', createRng(1), 'x')).toBeUndefined();
   });
 });
+
+describe('names with a rarity', () => {
+  it('never say the same word twice', () => {
+    expect(itemDisplayName({ defId: 'quantum_chip', tier: 5 })).toBe('Quantum Chip');
+    expect(itemDisplayName({ defId: 'gpu', tier: 5 })).toBe('Quantum GPU');
+    expect(itemDisplayName({ defId: 'gpu', tier: 1 })).toMatch(/^Refurbished GPU$/);
+  });
+});
