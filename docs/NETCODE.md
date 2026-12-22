@@ -210,11 +210,46 @@ a second. The client waits for a 0.4 s pause before sending, because the lobby m
 limit of 3 per second. Being hurt needs no message: a client that sees another player's HP drop plays
 the flinch.
 
+Phase 8 (protocol 9) adds the full mall and Mall Mayhem:
+
+```text
+Client → Server                            Server → Client
+───────────────────────────────            ───────────────────────────────────────────
+interact {kind: box|door, id}              mallState {openedBoxes[], serverRoomOpen}
+stopInteract                               scores {rows[]}            (at most 2 per second)
+adminCommand {command: time, seconds}*     announce {text, tone}      (the PA)
+                                           matchEnd {reason, results[]}
+                                           * host only, test cheat
+```
+
+`snapshot.you.hold` tells you which box or door the server is timing for you, with start and end time.
+The progress bar is drawn from it, so it can't run without the server's agreement. `fx` has three new
+effects: `soap` (where a puddle will land and when), `phase` (the Janitor gets angrier) and `unbox`.
+`interact` has its own bucket: a burst of 6, then 4 per second.
+
+### Elevators: synchronized by the clock
+
+There is no elevator message. `elevatorState(elevator, serverTime)` returns the height, the open doors
+and the next stop, and both sides call it. What has to be right is the time:
+
+| Who                      | Uses the elevator at                                                          |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| Server                   | the time of the tick                                                          |
+| Client, predicting       | the server time at which this input will arrive (now + half the ping)         |
+| Client, replaying inputs | the time stored with each input                                               |
+| Client, drawing          | one step behind the prediction, like your own position                        |
+| Client, drawing others   | they are 100 ms in the past, so passengers are moved to the cabin floor shown |
+
+The server handles two inputs per tick with one clock value, so its elevator can be up to 33 ms away
+from the predicted one. After a correction the client puts you back on the platform. The unit test
+allows 2 cm of correction with 150 ms of delay.
+
 ### Interest management
 
 `Game.snapshotFor()` only includes other players within `INTEREST_RADIUS` (90 m) of you. It saves
-bandwidth and also limits wallhacks: a cheater can't see positions that are never sent. Phase 8's
-bigger mall will also filter by floor.
+bandwidth and also limits wallhacks: a cheater can't see positions that are never sent. Since Phase 8
+the server also checks the floors with `canShareView()`: the same floor, one floor apart, or both near
+the atrium. Robots get the same filter. Items don't: they're sent once, for the whole mall.
 
 ## Bandwidth (measured)
 

@@ -159,8 +159,7 @@ the Helios Aegis are **solar items**. For each one you wear:
 - its gadget cooldown runs at **0.6× in the dark up to 1.4× in full light**.
 
 Light levels (`light` in combat.json): atrium under the skylight 0.85 (ground)
-to 1.0 (top floor), inside a store 0.7, concourse 0.45, basement (Phase 8)
-0.15. The HUD shows ☀ and the light where you stand when you wear solar gear.
+to 1.0 (top floor), inside a store 0.7, concourse 0.45, basement 0.15. The HUD shows ☀ and the light where you stand when you wear solar gear.
 
 ## 7. Affix effects
 

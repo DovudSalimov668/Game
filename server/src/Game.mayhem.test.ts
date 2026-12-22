@@ -355,12 +355,16 @@ describe('the Janitor Unit', () => {
       killer: 'Dovud',
       victim: 'The Janitor Unit',
     });
+    expect(events.combat.notices.at(-1)?.message).toMatch(/dropped a keycard/);
     expect(row(game, 'p1').score).toBe(ROBOT_DEFS.janitor.score);
 
     const second = fight();
     second.game.world.serverRoomOpen = true;
     second.game.robots.hurt(second.boss, 1e6, 'p1', 'x', 1, true);
-    const ids = second.game.drainEvents().world!.added.map((w) => w.item.defId);
+    const later = second.game.drainEvents();
+    const ids = later.world!.added.map((w) => w.item.defId);
+    // No card, so the message doesn't promise one.
+    expect(later.combat.notices.at(-1)?.message).not.toMatch(/keycard/);
     expect(ids).not.toContain(INTERACT.KEYCARD);
     expect(ids.length).toBe(4);
   });

@@ -92,14 +92,14 @@ Phase 3, 4 and 5 guides, Test 8).
 
 ## Added in Phase 6
 
-| Threat                                                      | Defense                                                                                                                         | Where                          |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| "I destroyed the Mech" / "this robot is at 1 HP"            | Robots exist only on the server. No message names, moves or hurts a robot; only your shots (the FIRE bit) can reach one         | `server/src/systems/robots.ts` |
-| Spawning robots next to someone, or turning them off        | `/spawn` and `/robots` are host-only test cheats, refused unless cheats are on; the robot kind must be one of the 4 known kinds | `Room.ts`, `validation.ts`     |
-| Pulling every robot in the mall onto another player         | Robots have a leash (they give up and go home), a sight range, and only hear noise within a radius                              | `RobotSystem`                  |
-| Freezing mannequins forever with a fake look direction      | The look direction is part of every input already; you can only "look" from where you really are, with a clear line of sight    | `RobotSystem.updateWatched()`  |
-| Hiding from robots behind a modified client                 | Robots see and hear from server positions; what your browser draws doesn't matter                                               | `RobotSystem.sense()`          |
-| Robots as a denial of service (huge numbers, long searches) | At most 40 robots; A\* searches are capped (12,000 cells, 6 per tick) and unreachable goals end instantly (connected areas)     | `NavGrid`, `RobotSystem`       |
+| Threat                                                      | Defense                                                                                                                               | Where                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| "I destroyed the Mech" / "this robot is at 1 HP"            | Robots exist only on the server. No message names, moves or hurts a robot; only your shots (the FIRE bit) can reach one               | `server/src/systems/robots.ts` |
+| Spawning robots next to someone, or turning them off        | `/spawn` and `/robots` are host-only test cheats, refused unless cheats are on; the robot kind must be one of the known kinds         | `Room.ts`, `validation.ts`     |
+| Pulling every robot in the mall onto another player         | Robots have a leash (they give up and go home), a sight range, and only hear noise within a radius                                    | `RobotSystem`                  |
+| Freezing mannequins forever with a fake look direction      | The look direction is part of every input already; you can only "look" from where you really are, with a clear line of sight          | `RobotSystem.updateWatched()`  |
+| Hiding from robots behind a modified client                 | Robots see and hear from server positions; what your browser draws doesn't matter                                                     | `RobotSystem.sense()`          |
+| Robots as a denial of service (huge numbers, long searches) | At most 60 robots; A\* searches are capped (4,000 cells per tick since Phase 8) and unreachable goals end instantly (connected areas) | `NavGrid`, `RobotSystem`       |
 
 Robot positions within 70 m are in your snapshot, so a modified client could draw them through
 walls: the same ESP limit as for players (below).
@@ -116,6 +116,21 @@ walls: the same ESP limit as for players (below).
 | Flooding everyone with lobby updates                            | `customizeUpdate` shares the lobby rate limit (10 at once, then 3 per second)                                     | `Room.ts`                          |
 | A tampered or damaged localStorage save (including `__proto__`) | Only known fields are read, each one is checked, bad ones are replaced. The server checks everything again anyway | `repairAppearance()`, `profile.ts` |
 
+## Added in Phase 8
+
+| Threat                                                          | Defense                                                                                       | Where                              |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Opening sealed boxes from anywhere, or instantly                | The server runs the 2 seconds and checks distance, floor and health on every tick of the hold | `Game.stepHold()`, `interact.ts`   |
+| Opening the Server Room without the keycard                     | The card must be in your backpack on the server, at the start and at the end; it's used up    | `Game.startHold()`                 |
+| Walking through a closed elevator door or the secret door       | They're boxes in the server's collision world. A client that removes them is moved back       | `MallWorld`                        |
+| Changing your score                                             | No message contains points. They come from server events                                      | `server/src/systems/score.ts`      |
+| Farming points by passing one rare part back and forth          | Every part gives its bonus once per match                                                     | `ScoreSystem.counted`              |
+| Fake box ids, unknown kinds, junk data                          | zod allows `box` and `door` only, ids are checked against the layout                          | `validation.ts`, `parseInteract()` |
+| Interact spam                                                   | Rate limit: 6 at once, then 4 per second                                                      | `Room.ts`                          |
+| Ending the match early with `/time`                             | Host-only test cheat, only in dev mode or with `OVERCLOCK_CHEATS=1`                           | `Room.ts`                          |
+| Names in announcements, scoreboard and results (HTML injection) | Everything is written with `textContent`                                                      | `client/src/ui/mayhem.ts`          |
+| Seeing players and robots through floors                        | Positions two or more floors away are only sent when both places are near the atrium          | `canShareView()`                   |
+
 ## Not prevented (yet, or by design)
 
 - **No encryption (HTTP, not HTTPS).** Anyone on the same Wi-Fi could sniff game traffic. Acceptable
@@ -126,8 +141,9 @@ walls: the same ESP limit as for players (below).
 - **Host spoofing on the same computer:** any program on the host laptop connects from localhost and counts as host. That's by design (spec 5.5); it's your own laptop.
 - **Aim/position precision:** a cheater can still read every position that IS sent to them (within 90 m).
 - **Loot ESP:** every item in the mall (and its rarity) is sent to every player, so a modified
-  client could highlight Quantum items through walls. Sending only nearby items is possible later if
-  it matters; for a LAN game between friends the simpler design wins.
+  client could highlight Quantum items through walls, including the ones in the Server Room. The evil
+  client counts them. Sending only nearby items is possible later if it matters; for a LAN game
+  between friends the simpler design wins.
 - **Wallhacks / ESP**: from Phase 2 on, interest management will avoid sending far-away entities,
   but anything inside your snapshot radius is in your browser's memory and can be read.
 - **Aimbots / macros**: the server can check that inputs are physically possible (rates, ranges),

@@ -176,9 +176,10 @@ two steps, so motion stays smooth on any monitor.
 | Self-lit materials for lamps and neon (`MeshBasicMaterial`)                   | `client/src/render/materials.ts`   | Lots of "lights" at zero lighting cost                    |
 | Few real lights, no shadows                                                   | `client/src/render/sceneSetup.ts`  | Shadows come back as an option in Phase 9                 |
 | Fog + camera far plane at 120 m                                               | same                               | Far geometry fades out and isn't drawn                    |
-| Meshes grouped per floor                                                      | `mallBuilder.ts`                   | Ready for floor culling when Phase 8 adds 5 levels        |
+| Meshes grouped per floor, shelf stock in 35 m pieces                          | `mallBuilder.ts`                   | Phase 8: 739,000 → 336,000 triangles in the busiest view  |
 
-Press **F3** in the game to see draw calls and triangles live (about 30 calls, 16k triangles).
+Press **F3** in the game to see draw calls and triangles live. Phase 1 had about 30 calls and 16k
+triangles; the full mall of Phase 8 has 105-163 calls and 230k-336k triangles.
 
 ## Phase 2: multiplayer
 
@@ -360,9 +361,39 @@ localStorage ─ repairAppearance() ─► profile ─ hello / customizeUpdate �
 - Item models follow two rules: weapons lie along X with the business end at +X, and armor shows its
   details on +Z. `gearFit.ts` turns them for a character that faces -Z.
 
+## Phase 8: the full mall and Mall Mayhem
+
+```text
+ seed ─► generateMall ─► MallLayout (plus areas, elevators, stairs, sealed boxes, the secret door)
+                            │
+                            ├─► MallWorld (CollisionWorld + elevator floors, doors, secret door)
+                            │      world.time = server clock  ──► the same elevator everywhere
+                            ├─► NavGrid (5 levels, linked by escalators and stairs)
+                            └─► client: mallBuilder (still parts) + movingParts (elevators, lids)
+
+ Combat, RobotSystem, fusion, loot ── events ─► ScoreSystem ─► scores (2/s) ─► scoreboard
+                                                     └────────► matchEnd.results ─► podium
+```
+
+- The generator is split by topic: `config.ts` (sizes), `builder.ts` (the helper), `vertical.ts`
+  (escalators, stairs, elevators, signs), `basement.ts`, `foodCourt.ts`. Each has its own random
+  stream, so a change in one place doesn't reshuffle the others.
+- `elevator.ts`: `elevatorState(elevator, time)` is a pure function. `MallWorld.queryBoxes()` adds the
+  moving boxes, so movement, bullets, line of sight and robots handle them without extra code. Whoever
+  uses the world sets `world.time` first: the server once per tick, the client for every predicted and
+  every replayed step.
+- `places.ts` answers "where is this?" (`placeAt`, `floorOf`) for the HUD, light levels, robot homes and
+  loot, and `canShareView` for the server's interest filter.
+- `interact.ts` holds the rules for holding E. The client uses them for the prompt, the server for the
+  decision.
+- `server/src/systems/score.ts`: `ScoreSystem` counts points and statistics. It keeps the rows of
+  players who left, so the results show everyone.
+- Floors start at -1, arrays at 0. The renderer calls an array index a **slot** (`floorSlots.ts`):
+  slot 0 is the basement.
+- `canvasStage.ts` draws a small 3D scene onto a normal canvas with the game's own renderer. The lobby
+  character and the podium share it.
+
 ## Planned (later phases)
 
-- Phase 8: the full mall (4 floors, basement, elevators, the warehouse and the Janitor boss) and the
-  Mall Mayhem rules (timer, scoring with robot kills, scoreboard, results).
 - Phase 9: polish (audio, particles, settings, minimap) and a performance pass.
 - Phase 10: final docs.

@@ -110,6 +110,8 @@ const BOSS_DOWN: Partial<Record<RobotKind, string>> = {
   mech: 'You took down the Mall Cop Mech! Its Prototype parts are on the floor.',
   janitor: 'You took down the Janitor Unit! It dropped a keycard. What does it open?',
 };
+/** The Janitor again, after someone already used the keycard: no card this time. */
+const JANITOR_DOWN_AGAIN = 'You took down the Janitor Unit again! Its parts are on the floor.';
 /** Ctrl+Z keeps this much position history. */
 const HISTORY_MS = (R.rewindSeconds + 1) * 1000;
 
@@ -181,6 +183,8 @@ export interface CombatHost {
   readonly world: CollisionWorld;
   readonly loot: LootSystem;
   readonly now: number;
+  /** Phase 8: the Janitor only drops its keycard while the Server Room is locked. */
+  readonly serverRoomOpen: boolean;
   random(): number;
   allPlayers(): Iterable<GamePlayer>;
   getPlayer(id: string): GamePlayer | undefined;
@@ -1081,9 +1085,10 @@ export class Combat implements RobotCombat {
       tier,
     });
     if (killerId) {
+      const again = robot.kind === 'janitor' && this.host.serverRoomOpen;
       this.notices.push({
         playerId: killerId,
-        message: BOSS_DOWN[robot.kind] ?? 'You took down a boss!',
+        message: again ? JANITOR_DOWN_AGAIN : (BOSS_DOWN[robot.kind] ?? 'You took down a boss!'),
       });
     }
   }

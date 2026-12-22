@@ -5,14 +5,16 @@ A 3D first/third-person **LAN multiplayer** scavenger-crafting-combat game for t
 fuse them into random weapons and gadgets, eat samsa and chocolate milk, and fight robots and each
 other.
 
-> **Status: Phase 7** (character customization). You design your own character in the lobby. Stores are stocked with glowing parts and food; you pick
-> them up (E), carry them in a 30 kg backpack (Tab) and eat for buffs. At a Fusion Workbench (F)
-> any 2-4 parts fuse into a random, one-of-a-kind item: 44 item bases, 33 affixes, 12 legendary
-> jackpots. Equip what you fuse (8 slots) and fight: hitscan beams, arrows, drones, shotguns,
-> melee, grenades, turrets, portals, hover packs. Rogue robots roam the mall: robo-vacuum swarms,
-> security drones with spotlights and tasers, mannequins that move when you don't look, and the
-> Mall Cop Mech. They hear noise, chase you between floors and drop parts. The game is built phase
-> by phase (see `GAME_PROMPT.md`, Section 14; each phase has a guide in `docs/guides/`).
+> **Status: Phase 8** (the full mall and the Mall Mayhem mode). The mall has four floors and a
+> basement with 69 stores, a Central Asian food court, a parking garage and a warehouse, connected by
+> escalators, stairs and elevators. You design your own character, pick up parts and food (E), carry
+> them in a 30 kg backpack (Tab) and eat for buffs. At a Fusion Workbench (F) any 2-4 parts fuse into
+> a random, one-of-a-kind item: 44 item bases, 33 affixes, 12 legendary jackpots. Equip what you fuse
+> (8 slots) and fight each other and the rogue robots: robo-vacuum swarms, security drones, mannequins
+> that move when you don't look, the Mall Cop Mech, and the Janitor, who guards the key to a secret
+> room. Everything you do scores points until the mall closes; then the best three stand on the podium.
+> The game is built phase by phase (see `GAME_PROMPT.md`, Section 14; each phase has a guide in
+> `docs/guides/`).
 
 ---
 
@@ -79,6 +81,10 @@ normal or hard: robot health, damage, numbers and reaction time), and presses **
 everyone is **Ready**. Late joiners can jump into a
 running match. Host chat commands: `/end` ends the match, `/kick Name` removes a player.
 
+**Mall Mayhem.** Whoever has the most points when the mall closes wins: 100 for knocking out a player
+(50 more for ending a streak of 3), 10 to 150 for robots, 5 to 55 for a fusion, 200 more for a jackpot,
+and 10 or 25 for finding a Prototype or Quantum part.
+
 ## 4b. Controls
 
 | Key              | Action                                                                    |
@@ -90,6 +96,7 @@ running match. Host chat commands: `/end` ends the match, `/kick Name` removes a
 | Shift            | Sprint (uses stamina)                                                     |
 | C (hold)         | Crouch. Not Ctrl: Ctrl+W would close the browser tab.                     |
 | E                | Pick up the item you're looking at                                        |
+| E (hold)         | Open a sealed box; use the keycard on the secret door                     |
 | Left mouse       | Attack (no weapon = fists)                                                |
 | Right mouse      | Aim: zoom, less spread, slower walk                                       |
 | Wheel / X        | Switch weapon                                                             |
@@ -102,6 +109,7 @@ running match. Host chat commands: `/end` ends the match, `/kick Name` removes a
 | 1-5              | Eat/drink the food on that hotbar slot                                    |
 | Q                | Drop one of the selected hotbar item (or the hovered one in the backpack) |
 | V                | First person / third person (over the shoulder)                           |
+| ` (hold)         | Scoreboard. Shift+Tab works too.                                          |
 | Enter            | Chat (Enter sends, Esc cancels)                                           |
 | F3               | Debug overlay (FPS, draw calls, position, seed, ping)                     |
 | Esc              | Release the mouse                                                         |
