@@ -42,7 +42,7 @@ v22.12 or higher.
 **2. Get the game** and its libraries (about 220 MB on disk):
 
 ```powershell
-git clone -b phase-7-character-customization https://github.com/DovudSalimov668/Game.git overclock-mall
+git clone https://github.com/DovudSalimov668/Game.git overclock-mall
 ```
 
 ```powershell
