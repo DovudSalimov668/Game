@@ -99,7 +99,7 @@ and 10 or 25 for finding a Prototype or Quantum part.
 | E (hold)         | Open a sealed box; use the keycard on the secret door                     |
 | Left mouse       | Attack (no weapon = fists)                                                |
 | Right mouse      | Aim: zoom, less spread, slower walk                                       |
-| Middle mouse     | Ping what you look at: everyone sees it for 10 seconds                    |
+| Middle mouse / Z | Ping what you look at: everyone sees it for 10 seconds                    |
 | Wheel / X        | Switch weapon                                                             |
 | R                | Vent weapon heat                                                          |
 | G / T            | Use gadget 1 / gadget 2                                                   |
@@ -118,6 +118,7 @@ and 10 or 25 for finding a Prototype or Quantum part.
 
 **Settings** (in the lobby and on the pause screen): graphics Low, Medium or High, field of view, mouse
 speed, volumes, and every key in the table above except Esc and F3. They're saved in your browser.
+Your first match shows a few tips; you can switch them on again there.
 
 **Mall seed.** Every player gets the same mall because the server sends only a seed. The host
 picks it in the lobby (the lobby background is a live preview). `$env:MALL_SEED="dushanbe"; npm start`
