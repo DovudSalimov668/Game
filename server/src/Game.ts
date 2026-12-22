@@ -8,6 +8,20 @@ import {
   ROBOT_AI,
   type NavGrid,
   type RobotKind,
+  canShareView,
+  COMEBACK,
+  INTERACT,
+  interactBox,
+  interactDistance,
+  PA_CALLS,
+  rollLoot,
+  SEALED_BOX,
+  type AnnouncePayload,
+  type InteractTarget,
+  type MallStatePayload,
+  type MallWorld,
+  type ResultRow,
+  type ScoreRow,
   forgeFused,
   isEmpd,
   isTier,
@@ -54,7 +68,6 @@ import {
   startUse,
   stepMovement,
   stepStatus,
-  type CollisionWorld,
   type ConsumableDef,
   type FusionEventPayload,
   type ItemInstance,
@@ -84,9 +97,13 @@ import {
 } from './systems/combat';
 import { LootSystem } from './systems/loot';
 import { RobotSystem, type RobotHost } from './systems/robots';
+import { ScoreSystem, type PlayerProfile } from './systems/score';
 
 const STEP = 1 / MOVEMENT.STEP_HZ;
 const KILL_Y = -30;
+/** Spawn at least this far from other players, and from robots (metres). */
+const SPAWN_PLAYER_DISTANCE = 28;
+const SPAWN_ROBOT_DISTANCE = 14;
 
 export interface GamePlayer {
   readonly id: string;
@@ -108,6 +125,8 @@ export interface GamePlayer {
   readonly makers: Map<string, number>;
   /** Phase 5: equipment, weapon heat, gadget cooldowns, death and respawn. */
   readonly combat: PlayerCombat;
+  /** Phase 8: the sealed box or door this player is opening right now. */
+  hold: { target: InteractTarget; startedAt: number; endsAt: number; hp: number } | null;
 }
 
 /** Result of an item action. `reason` is shown to the player when it fails. */
@@ -123,6 +142,10 @@ export interface GameEvents {
   jackpots: JackpotPayload[];
   /** Phase 5: shots, hits, deaths, the killfeed and gear changes. */
   combat: CombatEvents;
+  /** Phase 8: the PA, opened boxes and doors (null = no change), the scoreboard. */
+  announcements: AnnouncePayload[];
+  mallState: MallStatePayload | null;
+  notices: { playerId: string; message: string }[];
 }
 
 /** Server-side lookups the Game needs from the Room (names for announcements). */
@@ -146,7 +169,7 @@ export interface GameOptions {
  * on the same seed has the same mall, so we keep the last few.
  */
 const navCache = new Map<string, NavGrid>();
-function navFor(layout: MallLayout, world: CollisionWorld): NavGrid {
+function navFor(layout: MallLayout, world: MallWorld): NavGrid {
   let nav = navCache.get(layout.seed);
   if (!nav) {
     nav = buildNavGrid(layout, world);
@@ -164,10 +187,19 @@ function navFor(layout: MallLayout, world: CollisionWorld): NavGrid {
 export class Game implements CombatHost, RobotHost {
   readonly settings: MatchSettings;
   readonly layout: MallLayout;
-  readonly world: CollisionWorld;
+  readonly world: MallWorld;
   readonly loot: LootSystem;
   /** Server time (ms) when the match ends. */
-  readonly endsAt: number;
+  endsAt: number;
+  /** Phase 8: points and statistics. */
+  readonly scores = new ScoreSystem();
+  /** Phase 8: box id → server time when it's sealed again. */
+  private readonly openedBoxes = new Map<number, number>();
+  private mallStateChanged = false;
+  private announcements: AnnouncePayload[] = [];
+  private notices: { playerId: string; message: string }[] = [];
+  /** Next line of PA_CALLS to read out. */
+  private nextCall = 0;
   private readonly players = new Map<string, GamePlayer>();
   /** Random source for spawns, loot and combat spread (tests pass a seeded one). */
   readonly random: () => number;
@@ -204,11 +236,19 @@ export class Game implements CombatHost, RobotHost {
     this.colorOf = options.colorOf ?? (() => '#ffffff');
     this.layout = generateMall(settings.seed);
     this.world = buildCollisionWorld(this.layout);
+    this.world.time = nowMs;
     this.endsAt = nowMs + settings.matchMinutes * 60_000;
     this.random = random;
     this.now = nowMs;
     this.itemRng = createRng(Math.floor(random() * 0xffffffff));
-    this.loot = new LootSystem(this.layout.lootSpots, this.itemRng, () => this.newUid());
+    this.loot = new LootSystem(
+      this.layout.lootSpots,
+      this.itemRng,
+      () => this.newUid(),
+      (spot) => this.luckAt(spot.x, spot.y, spot.z),
+    );
+    while (this.nextCall < PA_CALLS.length && this.endsAt - nowMs <= PA_CALLS[this.nextCall]!.at)
+      this.nextCall++;
     this.combat = new Combat(this);
     this.nav = navFor(this.layout, this.world);
     this.robots = new RobotSystem(this, this.combat);
@@ -260,11 +300,14 @@ export class Game implements CombatHost, RobotHost {
       fusion: null,
       makers: new Map(),
       combat: createPlayerCombat(this.now),
+      hold: null,
     });
+    this.scores.add(id);
     return spawn;
   }
 
   removePlayer(id: string): void {
+    this.scores.leave(id);
     this.players.delete(id);
     this.nextFootstepNoise.delete(id);
     this.combat.removePlayer(id);
@@ -301,7 +344,13 @@ export class Game implements CombatHost, RobotHost {
    */
   tick(dtSeconds: number, nowMs: number = this.now + dtSeconds * 1000): void {
     this.now = nowMs;
+    // Elevators move with the clock (they're part of the world, see elevator.ts).
+    this.world.time = nowMs;
     for (const player of this.players.values()) {
+      const at = player.state;
+      const platform = this.world.carry(at.x, at.y, at.z);
+      if (platform !== null && at.vy <= 0) at.y = platform;
+      this.stepHold(player);
       if (player.combat.dead) {
         // Knocked out: inputs are thrown away (but acknowledged, so the
         // browser's prediction doesn't pile them up while you wait).
@@ -342,6 +391,203 @@ export class Game implements CombatHost, RobotHost {
     this.combat.tick(dtSeconds);
     this.robots.tick(dtSeconds);
     this.loot.tick(nowMs);
+    this.stepBoxes();
+    this.stepAnnouncements();
+  }
+
+  // ------------------------------------------------------ mall mayhem ---
+
+  get serverRoomOpen(): boolean {
+    return this.world.serverRoomOpen;
+  }
+
+  announce(text: string, tone: AnnouncePayload['tone'] = 'info'): void {
+    this.announcements.push({ text, tone });
+  }
+
+  /** CombatHost: points for the killer, and the end of a streak is news. */
+  playerDied(victimId: string, killerId: string | null): void {
+    this.scores.death(victimId, killerId);
+  }
+
+  /** CombatHost: last place gets a free chocolate milk (spec 12). */
+  playerRespawned(player: GamePlayer): void {
+    if (!this.scores.isTrailing(player.id)) return;
+    const def = getItemDef(COMEBACK.gift);
+    if (def?.kind !== 'consumable') return;
+    const milk = makeConsumable(def, this.newUid());
+    if (!addItem(player.inventory, milk)) return;
+    this.dirtyInventories.add(player.id);
+    this.itemEvents.push({ playerId: player.id, payload: { kind: 'made', item: milk } });
+    this.notices.push({
+      playerId: player.id,
+      message: 'Comeback help: a free Chocolate Milk, and better loot around you.',
+    });
+  }
+
+  /** RobotHost */
+  robotKilled(killerId: string, kind: RobotKind): void {
+    this.scores.robot(killerId, kind);
+  }
+
+  /** RobotHost: loot luck of one player. */
+  luckOf(id: string): number {
+    return this.scores.isTrailing(id) ? COMEBACK.luck : 0;
+  }
+
+  /** Shelves restock with better luck while someone in last place is near. */
+  private luckAt(x: number, y: number, z: number): number {
+    for (const p of this.players.values()) {
+      const s = p.state;
+      if (Math.abs(s.y - y) > 3 || Math.hypot(s.x - x, s.z - z) > COMEBACK.luckRadius) continue;
+      if (this.scores.isTrailing(p.id)) return COMEBACK.luck;
+    }
+    return 0;
+  }
+
+  /**
+   * Starts opening a sealed box or the Server Room door. Checked here and
+   * again on every tick until it's done: distance, line of sight, busy hands.
+   */
+  startHold(id: string, target: InteractTarget): ItemResult {
+    const player = this.players.get(id);
+    if (!player) return { ok: false, reason: 'Not in the match.', quiet: true };
+    if (player.combat.dead) return { ok: false, reason: 'You are knocked out.', quiet: true };
+    if (player.fusion || player.status.using)
+      return { ok: false, reason: 'Your hands are busy.', quiet: true };
+    if (target.kind === 'box' && this.openedBoxes.has(target.id))
+      return { ok: false, reason: 'Someone was faster.', quiet: true };
+    if (target.kind === 'door') {
+      if (this.serverRoomOpen) return { ok: false, reason: 'It is open.', quiet: true };
+      if (!this.keycardOf(player))
+        return { ok: false, reason: 'Locked. A small light blinks red: it wants a keycard.' };
+    }
+    if (!this.canReachTarget(player, target))
+      return { ok: false, reason: 'Too far away.', quiet: true };
+    const seconds = target.kind === 'box' ? INTERACT.BOX_SECONDS : INTERACT.DOOR_SECONDS;
+    player.hold = {
+      target,
+      startedAt: this.now,
+      endsAt: this.now + seconds * 1000,
+      hp: player.status.hp,
+    };
+    return { ok: true };
+  }
+
+  stopHold(id: string): void {
+    const player = this.players.get(id);
+    if (player) player.hold = null;
+  }
+
+  private keycardOf(player: GamePlayer): ItemInstance | undefined {
+    return player.inventory.items.find((i) => i.defId === INTERACT.KEYCARD);
+  }
+
+  private canReachTarget(player: GamePlayer, target: InteractTarget): boolean {
+    const box = interactBox(this.layout, target);
+    if (!box) return false;
+    const s = player.state;
+    if (interactDistance(box, s.x, s.y, s.z) > INTERACT.RANGE + INTERACT.SERVER_SLACK) return false;
+    // No opening boxes through a shop window: a clear line from your eyes to its lid.
+    const eye = s.y + eyeHeight(s);
+    const dx = (box.minX + box.maxX) / 2 - s.x;
+    const dy = Math.min(box.maxY, s.y + 1.2) - eye;
+    const dz = (box.minZ + box.maxZ) / 2 - s.z;
+    const distance = Math.hypot(dx, dy, dz);
+    const same = (b: { minX: number; minY: number; minZ: number }) =>
+      b.minX === box.minX && b.minY === box.minY && b.minZ === box.minZ;
+    return raycastBoxes(this.world, s.x, eye, s.z, dx, dy, dz, distance, same) >= distance - 1e-6;
+  }
+
+  private stepHold(player: GamePlayer): void {
+    const hold = player.hold;
+    if (!hold) return;
+    // Getting hurt, walking away or being knocked out interrupts it.
+    const hurt = player.status.hp < hold.hp - 0.01;
+    hold.hp = player.status.hp;
+    if (hurt || player.combat.dead || !this.canReachTarget(player, hold.target)) {
+      player.hold = null;
+      return;
+    }
+    if (hold.endsAt > this.now) return;
+    player.hold = null;
+    if (hold.target.kind === 'box') this.openBox(player, hold.target.id);
+    else this.openServerRoom(player);
+  }
+
+  private openBox(player: GamePlayer, boxId: number): void {
+    const box = this.layout.sealedBoxes[boxId];
+    if (!box || this.openedBoxes.has(boxId)) return;
+    this.openedBoxes.set(boxId, this.now + INTERACT.BOX_REFILL_SECONDS * 1000);
+    this.mallStateChanged = true;
+    this.scores.openedBox(player.id);
+    const x = (box.minX + box.maxX) / 2;
+    const z = (box.minZ + box.maxZ) / 2;
+    const [min, max] = INTERACT.BOX_ITEMS;
+    const count = this.itemRng.int(min, max);
+    const luck = INTERACT.BOX_LUCK + this.luckOf(player.id);
+    for (let i = 0; i < count; i++) {
+      const item = rollLoot(box.zone, this.itemRng, this.newUid(), luck);
+      // Side by side on top of the box.
+      const offset = (i - (count - 1) / 2) * (SEALED_BOX.WIDTH / 3);
+      this.loot.drop(item, x + offset, box.maxY, z, this.now);
+    }
+    this.combat.pushFx({ k: 'unbox', p: [x, box.maxY, z] });
+    this.noise(x, box.minY, z, INTERACT.BOX_NOISE);
+  }
+
+  private openServerRoom(player: GamePlayer): void {
+    const card = this.keycardOf(player);
+    if (!card || this.serverRoomOpen) return;
+    removeItem(player.inventory, card.uid, 1, () => this.newUid());
+    this.dirtyInventories.add(player.id);
+    this.world.serverRoomOpen = true;
+    this.mallStateChanged = true;
+    const door = this.layout.secretDoor;
+    this.noise(door.minX, door.minY, (door.minZ + door.maxZ) / 2, INTERACT.DOOR_NOISE);
+    this.announce(`${this.nameOf(player.id)} opened the secret Server Room!`, 'warning');
+  }
+
+  /** Opened boxes are refilled after a while, when nobody stands next to them. */
+  private stepBoxes(): void {
+    for (const [id, at] of this.openedBoxes) {
+      if (at > this.now) continue;
+      const box = this.layout.sealedBoxes[id]!;
+      const near = [...this.players.values()].some(
+        (p) => interactDistance(box, p.state.x, p.state.y, p.state.z) < 8,
+      );
+      if (near) continue;
+      this.openedBoxes.delete(id);
+      this.mallStateChanged = true;
+    }
+  }
+
+  private stepAnnouncements(): void {
+    const left = this.endsAt - this.now;
+    while (this.nextCall < PA_CALLS.length && left <= PA_CALLS[this.nextCall]!.at) {
+      const call = PA_CALLS[this.nextCall++]!;
+      // Skipped far past it (the /time cheat)? Then stay quiet.
+      if (left > call.at - 3000) this.announce(call.text, call.at > 60_000 ? 'info' : 'warning');
+    }
+  }
+
+  mallState(): MallStatePayload {
+    return { openedBoxes: [...this.openedBoxes.keys()], serverRoomOpen: this.serverRoomOpen };
+  }
+
+  scoreRows(): ScoreRow[] {
+    return this.scores.rows();
+  }
+
+  results(profileOf: (id: string) => PlayerProfile | undefined): ResultRow[] {
+    return this.scores.results(profileOf);
+  }
+
+  /** Test cheat (/time): the match ends in this many seconds. */
+  setTimeLeft(seconds: number): void {
+    this.endsAt = this.now + seconds * 1000;
+    this.nextCall = PA_CALLS.findIndex((c) => c.at < seconds * 1000);
+    if (this.nextCall < 0) this.nextCall = PA_CALLS.length;
   }
 
   // ------------------------------------------------------------ combat ---
@@ -416,6 +662,7 @@ export class Game implements CombatHost, RobotHost {
     }
     this.loot.take(worldId, this.now);
     this.dirtyInventories.add(id);
+    this.scores.pickup(id, target.item);
     this.itemEvents.push({ playerId: id, payload: { kind: 'pickup', item: target.item } });
     return { ok: true };
   }
@@ -430,6 +677,7 @@ export class Game implements CombatHost, RobotHost {
     for (const item of contents) {
       if (addItem(player.inventory, item)) {
         taken++;
+        this.scores.pickup(player.id, item);
         this.itemEvents.push({ playerId: player.id, payload: { kind: 'pickup', item } });
       } else {
         left.push(item);
@@ -488,6 +736,7 @@ export class Game implements CombatHost, RobotHost {
     }
     if (player.fusion) return { ok: false, reason: 'Your hands are busy at the workbench.' };
     if (player.status.using?.uid === uid) return { ok: true }; // already eating it
+    player.hold = null;
     startUse(player.status, uid, def, this.now);
     return { ok: true };
   }
@@ -520,6 +769,7 @@ export class Game implements CombatHost, RobotHost {
     const error = validateFusionInput(parts);
     if (error) return { ok: false, reason: error };
     const durationMs = Math.round(fusionChannelSeconds(parts) * 1000);
+    player.hold = null;
     player.fusion = { benchId, uids: [...uids], endsAt: this.now + durationMs };
     this.fusionEvents.push({
       playerId: id,
@@ -556,6 +806,7 @@ export class Game implements CombatHost, RobotHost {
     if (!result.ok) return { ok: false, reason: result.error };
     removeItem(player.inventory, uid, 1, () => this.newUid());
     player.makers.delete(uid);
+    this.scores.ignore(result.items);
     const onFloor = this.giveOrDrop(player, result.items);
     this.dirtyInventories.add(id);
     this.fusionEvents.push({
@@ -624,6 +875,7 @@ export class Game implements CombatHost, RobotHost {
     }
     for (const uid of fusion.uids) removeItem(player.inventory, uid, 1, () => this.newUid());
     const onFloor = this.giveOrDrop(player, [result.item]) > 0;
+    this.scores.fused(player.id, result.item);
     this.dirtyInventories.add(player.id);
     this.fusionEvents.push({
       playerId: player.id,
@@ -769,6 +1021,7 @@ export class Game implements CombatHost, RobotHost {
       }
       if (!item) return { ok: false, reason: `Unknown item "${defId}".` };
       if (!addItem(player.inventory, item)) break;
+      this.scores.ignore([item]); // no points for cheating
       given++;
       this.itemEvents.push({ playerId: id, payload: { kind: 'pickup', item } });
     }
@@ -825,7 +1078,13 @@ export class Game implements CombatHost, RobotHost {
       fusionEvents: this.fusionEvents,
       jackpots: this.jackpots,
       combat: this.combat.drain(),
+      announcements: this.announcements,
+      mallState: this.mallStateChanged ? this.mallState() : null,
+      notices: this.notices,
     };
+    this.mallStateChanged = false;
+    this.announcements = [];
+    this.notices = [];
     this.dirtyInventories.clear();
     this.itemEvents = [];
     this.fusionEvents = [];
@@ -852,6 +1111,7 @@ export class Game implements CombatHost, RobotHost {
         const dy = other.state.y - me.state.y;
         const dz = other.state.z - me.state.z;
         if (dx * dx + dy * dy + dz * dz > INTEREST_RADIUS * INTEREST_RADIUS) continue;
+        if (!canShareView(this.layout, me.state, other.state)) continue;
       }
       players.push(publicSnapshot(other, this.now));
     }
@@ -864,6 +1124,13 @@ export class Game implements CombatHost, RobotHost {
             state: { ...me.state },
             status: statusView(me.status, this.now),
             combat: this.combat.combatView(me),
+            hold: me.hold
+              ? {
+                  kind: me.hold.target.kind,
+                  startedAt: Math.round(me.hold.startedAt),
+                  endsAt: Math.round(me.hold.endsAt),
+                }
+              : null,
           }
         : null,
       players,
@@ -895,6 +1162,7 @@ export class Game implements CombatHost, RobotHost {
     const eaten = removeItem(player.inventory, using.uid, 1, () => this.newUid());
     if (!eaten || def?.kind !== 'consumable') return;
     applyEffects(player.status, def, this.now);
+    this.scores.ate(player.id, def.id);
     this.dirtyInventories.add(player.id);
     this.itemEvents.push({ playerId: player.id, payload: { kind: 'used', item: eaten } });
   }
@@ -919,8 +1187,10 @@ export class Game implements CombatHost, RobotHost {
   }
 
   /**
-   * Spawn point as far as possible from everyone in `avoid` (default: all
-   * other players), random among near-ties. Respawns also avoid your killer.
+   * A random spawn point that's far enough from everyone in `avoid` (default:
+   * all other players; respawns add your killer) and from robots (spec 12). In
+   * a mall with five floors "as far as possible" would mean nobody ever meets,
+   * so any point at a safe distance will do. If there is none, the farthest.
    */
   pickSpawn(
     excludeId?: string,
@@ -932,7 +1202,25 @@ export class Game implements CombatHost, RobotHost {
         .filter((p) => p.id !== excludeId)
         .map((p) => ({ x: p.state.x, y: p.state.y, z: p.state.z }));
     const spawns = this.layout.spawnPoints;
-    if (others.length === 0) return spawns[Math.floor(this.random() * spawns.length)]!;
+    const distanceTo = (
+      spawn: SpawnPoint,
+      list: Iterable<{ readonly x: number; readonly y: number; readonly z: number }>,
+    ) => {
+      let nearest = Infinity;
+      for (const o of list) {
+        // A floor in between counts as extra distance.
+        const d = Math.hypot(o.x - spawn.x, (o.y - spawn.y) * 3, o.z - spawn.z);
+        nearest = Math.min(nearest, d);
+      }
+      return nearest;
+    };
+    const robots = [...this.robots.all].map((r) => r.move);
+    const safe = spawns.filter(
+      (s) =>
+        distanceTo(s, others) >= SPAWN_PLAYER_DISTANCE &&
+        distanceTo(s, robots) >= SPAWN_ROBOT_DISTANCE,
+    );
+    if (safe.length > 0) return safe[Math.floor(this.random() * safe.length)]!;
     let best: SpawnPoint[] = [];
     let bestDistance = -1;
     for (const spawn of spawns) {

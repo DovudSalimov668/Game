@@ -170,25 +170,39 @@ export interface SignAtlas {
   uvs: [number, number, number, number][];
 }
 
-const SIGN_CELL_W = 1024;
-const SIGN_CELL_H = 128; // 8:1, the same ratio the generator gives every sign
-const SIGN_COLUMNS = 2;
+const SIGN_CELL_W = 768;
+const SIGN_CELL_H = 96; // 8:1, the same ratio the generator gives every sign
+const SIGN_COLUMNS = 4;
 
 /**
  * Draws every store's neon sign into ONE big texture (a "texture atlas").
- * All signs then share one material and one mesh, so the GPU draws them in a
- * single draw call instead of one per sign.
+ * All signs then share one material and one mesh per floor, so the GPU draws
+ * them in a single draw call instead of one per sign. Signs with the same text
+ * and color (both sides of a food stall, every FUSION board) share a cell:
+ * the full mall has over 200 signs, but only about 120 different ones.
  */
 export function createSignAtlas(signs: readonly Sign[]): SignAtlas {
-  const rows = Math.max(1, Math.ceil(signs.length / SIGN_COLUMNS));
+  const cellOf = new Map<string, number>();
+  const unique: Sign[] = [];
+  const cells = signs.map((sign) => {
+    const key = `${sign.text}|${sign.color}`;
+    let cell = cellOf.get(key);
+    if (cell === undefined) {
+      cell = unique.length;
+      cellOf.set(key, cell);
+      unique.push(sign);
+    }
+    return cell;
+  });
+  const rows = Math.max(1, Math.ceil(unique.length / SIGN_COLUMNS));
   const width = SIGN_CELL_W * SIGN_COLUMNS;
   const height = SIGN_CELL_H * rows;
   const [canvas, ctx] = makeCanvas(width, height);
   ctx.fillStyle = '#0d1020';
   ctx.fillRect(0, 0, width, height);
 
-  const uvs: SignAtlas['uvs'] = [];
-  signs.forEach((sign, index) => {
+  const cellUvs: SignAtlas['uvs'] = [];
+  unique.forEach((sign, index) => {
     const col = index % SIGN_COLUMNS;
     const row = Math.floor(index / SIGN_COLUMNS);
     const x = col * SIGN_CELL_W;
@@ -197,15 +211,15 @@ export function createSignAtlas(signs: readonly Sign[]): SignAtlas {
     // Neon tube border.
     ctx.save();
     ctx.shadowColor = sign.color;
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = 14;
     ctx.strokeStyle = sign.color;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(x + 14, y + 14, SIGN_CELL_W - 28, SIGN_CELL_H - 28);
+    ctx.lineWidth = 5;
+    ctx.strokeRect(x + 10, y + 10, SIGN_CELL_W - 20, SIGN_CELL_H - 20);
 
     // Text, shrunk to fit if the name is long.
-    let fontSize = 76;
+    let fontSize = 57;
     ctx.font = `800 ${fontSize}px "Segoe UI", system-ui, sans-serif`;
-    const maxText = SIGN_CELL_W - 90;
+    const maxText = SIGN_CELL_W - 68;
     const measured = ctx.measureText(sign.text).width;
     if (measured > maxText) {
       fontSize = Math.floor((fontSize * maxText) / measured);
@@ -213,17 +227,17 @@ export function createSignAtlas(signs: readonly Sign[]): SignAtlas {
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.shadowBlur = 28;
+    ctx.shadowBlur = 21;
     ctx.fillStyle = sign.color;
-    ctx.fillText(sign.text, x + SIGN_CELL_W / 2, y + SIGN_CELL_H / 2 + 4);
+    ctx.fillText(sign.text, x + SIGN_CELL_W / 2, y + SIGN_CELL_H / 2 + 3);
     // A white core on top makes the letters look like glowing tubes.
     ctx.shadowBlur = 6;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.fillText(sign.text, x + SIGN_CELL_W / 2, y + SIGN_CELL_H / 2 + 4);
+    ctx.fillText(sign.text, x + SIGN_CELL_W / 2, y + SIGN_CELL_H / 2 + 3);
     ctx.restore();
 
     // Canvas y grows downward, texture v grows upward, so flip.
-    uvs.push([
+    cellUvs.push([
       x / width,
       1 - (y + SIGN_CELL_H) / height,
       (x + SIGN_CELL_W) / width,
@@ -233,5 +247,5 @@ export function createSignAtlas(signs: readonly Sign[]): SignAtlas {
 
   const texture = finish(canvas, false);
   texture.anisotropy = 8;
-  return { texture, uvs };
+  return { texture, uvs: cells.map((cell) => cellUvs[cell]!) };
 }

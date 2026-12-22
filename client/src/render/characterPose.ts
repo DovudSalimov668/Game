@@ -36,6 +36,8 @@ export interface PoseInput {
   down: number;
   /** Where you look: positive = up. */
   pitch: number;
+  /** Phase 8: celebrating on the podium, arms in the air. */
+  cheer: number;
 }
 
 export interface Pose {
@@ -161,6 +163,16 @@ export function computePose(p: PoseInput, out: Pose): Pose {
   out.armRZ = mix(out.armRZ, -0.25, p.fuse);
   out.elbowL = mix(out.elbowL, 0.85 - work * 0.25, p.fuse);
   out.elbowR = mix(out.elbowR, 0.85 + work * 0.25, p.fuse);
+
+  // Cheering: both arms up, waving, and a happy nod.
+  const wave = Math.sin(p.time * 7);
+  out.armLX = mix(out.armLX, 2.75 + wave * 0.12, p.cheer);
+  out.armRX = mix(out.armRX, 2.75 - wave * 0.12, p.cheer);
+  out.armLZ = mix(out.armLZ, -0.35 - wave * 0.12, p.cheer);
+  out.armRZ = mix(out.armRZ, 0.35 - wave * 0.12, p.cheer);
+  out.elbowL = mix(out.elbowL, 0.25, p.cheer);
+  out.elbowR = mix(out.elbowR, 0.25, p.cheer);
+  out.headX += Math.abs(wave) * 0.1 * p.cheer;
 
   // Hit: arms fly out for a moment.
   out.armLZ -= p.hit * 0.45;

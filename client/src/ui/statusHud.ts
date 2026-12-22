@@ -4,6 +4,7 @@ import {
   rarityOf,
   ROBOT_DEFS,
   type ItemInstance,
+  type OwnSnapshot,
   type RobotKind,
   type StatusView,
   type WorldItem,
@@ -39,7 +40,7 @@ export class StatusHud {
 
   constructor(private readonly icons: ItemIcons) {}
 
-  update(status: StatusView, serverNow: number): void {
+  update(status: StatusView, serverNow: number, hold: OwnSnapshot['hold'] = null): void {
     const base = 100;
     const hpFraction = Math.max(0, status.hp) / status.maxHp;
     this.hpFill.style.width = `${hpFraction * 100}%`;
@@ -63,6 +64,12 @@ export class StatusHud {
           : 'Eating';
       this.useLabel.textContent = `${verb} ${def?.name ?? ''}…`;
       this.useFill.style.width = `${done * 100}%`;
+    } else if (hold) {
+      // Phase 8: the same bar while you hold E on a box or door.
+      const done = (serverNow - hold.startedAt) / (hold.endsAt - hold.startedAt);
+      this.use.hidden = false;
+      this.useLabel.textContent = hold.kind === 'box' ? 'Ripping it open…' : 'Reading the keycard…';
+      this.useFill.style.width = `${Math.min(1, Math.max(0, done)) * 100}%`;
     } else {
       this.use.hidden = true;
     }

@@ -4,62 +4,125 @@
     "label": "PC Components Superstore",
     "neon": "#2f9bff",
     "tint": "#cfe2ff",
-    "names": ["ByteForge PC", "Corecraft Components", "Siliqon Systems", "Overclock Depot"]
+    "names": ["ByteForge PC", "Corecraft Components", "Siliqon Systems", "Overclock Depot"],
+    "moreNames": [
+      "Rack & Sons",
+      "Thermal Paste Palace",
+      "Core & Cable",
+      "Gigabazaar",
+      "ByteForge PC Outlet"
+    ]
   },
   {
     "id": "mobile",
     "label": "Mobile & Gadgets",
     "neon": "#e8f4ff",
     "tint": "#f4f7fb",
-    "names": ["Nimbus Mobile", "Pocketwave", "Signal & Co.", "Gadget Garden"]
+    "names": ["Nimbus Mobile", "Pocketwave", "Signal & Co.", "Gadget Garden"],
+    "moreNames": [
+      "Pixel Pocket",
+      "Antenna Alley",
+      "Ringtone Republic",
+      "Tap & Swipe",
+      "Nimbus Mobile Outlet"
+    ]
   },
   {
     "id": "solar",
     "label": "Solar & Energy Center",
     "neon": "#ffd23f",
     "tint": "#fff3c4",
-    "names": ["Heliox Solar Center", "SunStack Energy", "Photonix Power", "Watt Bazaar"]
+    "names": ["Heliox Solar Center", "SunStack Energy", "Photonix Power", "Watt Bazaar"],
+    "moreNames": [
+      "Sunny Side Volts",
+      "Bright Idea Energy",
+      "Panel Parade",
+      "Noon Power",
+      "Heliox Solar Center Outlet"
+    ]
   },
   {
     "id": "appliances",
     "label": "Home Appliances",
     "neon": "#ff8c42",
     "tint": "#ffe2cf",
-    "names": ["Voltrix Home", "KoolBox Appliances", "Tumbletron", "Kettle Kingdom"]
+    "names": ["Voltrix Home", "KoolBox Appliances", "Tumbletron", "Kettle Kingdom"],
+    "moreNames": [
+      "Spin Cycle City",
+      "Fridge Fortress",
+      "Washburn & Dry",
+      "Boil & Toil",
+      "Voltrix Home Outlet"
+    ]
   },
   {
     "id": "repair",
     "label": "Electronics Repair Shop",
     "neon": "#9cff57",
     "tint": "#e3ffd1",
-    "names": ["Solder Bros Repair", "FixIt Lab", "Ohm Sweet Ohm", "Second Life Electronics"]
+    "names": ["Solder Bros Repair", "FixIt Lab", "Ohm Sweet Ohm", "Second Life Electronics"],
+    "moreNames": [
+      "Resistor Sisters",
+      "The Hot Iron",
+      "Dr. Capacitor",
+      "Fuse Box Clinic",
+      "Solder Bros Repair Outlet"
+    ]
   },
   {
     "id": "arcade",
     "label": "Gaming Arcade",
     "neon": "#ff3fd8",
     "tint": "#ffd6f7",
-    "names": ["Pixel Palace Arcade", "Neon Joystick", "Respawn Zone", "Insert Coin"]
+    "names": ["Pixel Palace Arcade", "Neon Joystick", "Respawn Zone", "Insert Coin"],
+    "moreNames": [
+      "Level Up Lounge",
+      "Continue?",
+      "Pixel Palace Arcade Outlet",
+      "Neon Joystick Outlet",
+      "Respawn Zone Outlet"
+    ]
   },
   {
     "id": "audio",
     "label": "Audio & Hi-Fi",
     "neon": "#a970ff",
     "tint": "#e9dcff",
-    "names": ["Decibel Hi-Fi", "BassForge Audio", "Woofer World", "Treble Makers"]
+    "names": ["Decibel Hi-Fi", "BassForge Audio", "Woofer World", "Treble Makers"],
+    "moreNames": [
+      "Decibel Den",
+      "Loud & Clear",
+      "Decibel Hi-Fi Outlet",
+      "BassForge Audio Outlet",
+      "Woofer World Outlet"
+    ]
   },
   {
     "id": "drones",
     "label": "Drone & Robotics Store",
     "neon": "#3fffe0",
     "tint": "#d4fff8",
-    "names": ["Rotorhead Drones", "Servo Society", "Botique Robotics", "Propwash"]
+    "names": ["Rotorhead Drones", "Servo Society", "Botique Robotics", "Propwash"],
+    "moreNames": [
+      "Propeller Heads",
+      "Hover & Out",
+      "Servo City",
+      "Rotorhead Drones Outlet",
+      "Servo Society Outlet"
+    ]
   },
   {
     "id": "supermarket",
     "label": "Supermarket",
     "neon": "#5cff8d",
     "tint": "#d9ffe5",
-    "names": ["Bozor Mart", "Dastarkhan Market", "Fresh Bozor", "Daily Non & More"]
+    "names": ["Bozor Mart", "Dastarkhan Market", "Fresh Bozor", "Daily Non & More"],
+    "moreNames": [
+      "Silk Road Market",
+      "Bozor Mini",
+      "Daily Non",
+      "Corner Kompot",
+      "Bozor Mart Outlet"
+    ]
   }
 ]

@@ -1,6 +1,7 @@
 import robotsJson from '../data/robots.json';
 import type { Difficulty } from '../constants';
-import type { MallLayout, Store } from '../mallgen/types';
+import { areaOf } from '../mallgen/places';
+import type { Area, MallLayout } from '../mallgen/types';
 import type { Box } from '../physics/geometry';
 
 /**
@@ -10,7 +11,7 @@ import type { Box } from '../physics/geometry';
  * watched", how many robots for N players).
  */
 
-export const ROBOT_KINDS = ['vacuum', 'drone', 'mannequin', 'mech'] as const;
+export const ROBOT_KINDS = ['vacuum', 'drone', 'mannequin', 'mech', 'janitor'] as const;
 export type RobotKind = (typeof ROBOT_KINDS)[number];
 
 export interface RobotAttackDef {
@@ -37,6 +38,32 @@ export interface RobotChargeDef {
   readonly hitRadius: number;
   readonly knockback: number;
   readonly crashStun: number;
+}
+
+/** Phase 8: the Janitor's soap puddles. */
+export interface RobotSoapDef {
+  /** Per second, while you stand in it. */
+  readonly damage: number;
+  readonly slow: number;
+  readonly radius: number;
+  readonly seconds: number;
+  /** Time between the throw and the landing: your chance to step aside. */
+  readonly throwSeconds: number;
+  readonly cooldown: number;
+  readonly range: number;
+}
+
+/** Phase 8: a boss changes how it fights as it loses health. */
+export interface RobotPhaseDef {
+  /** This phase lasts while its health is above this share. */
+  readonly above: number;
+  readonly name: string;
+  readonly speed: number;
+  readonly rate: number;
+  readonly charge: boolean;
+  readonly soapThrows: number;
+  /** Robo-vacuums called in when the phase starts. */
+  readonly summon: number;
 }
 
 export interface RobotDropsDef {
@@ -66,6 +93,10 @@ export interface RobotDef {
   readonly hearing: number;
   readonly attack: RobotAttackDef;
   readonly charge?: RobotChargeDef;
+  readonly soap?: RobotSoapDef;
+  readonly phases?: readonly RobotPhaseDef[];
+  /** Bosses: extra HP for every player after the first. */
+  readonly hpPerPlayer?: number;
   /** Gives up and walks home when the chase goes this far from home. */
   readonly leash: number;
   readonly patrolRadius: number;
@@ -123,6 +154,7 @@ interface RobotsJson {
     drones: PopulationRule;
     mannequins: PopulationRule;
     mechs: PopulationRule;
+    janitors: PopulationRule;
     maxRobots: number;
   };
   ai: RobotAiConfig;
@@ -141,9 +173,23 @@ export function difficultyScale(difficulty: Difficulty): DifficultyScale {
   return DATA.difficulty[difficulty] ?? DATA.difficulty.normal;
 }
 
-/** Max HP of a robot at a difficulty. */
-export function robotMaxHp(kind: RobotKind, difficulty: Difficulty): number {
-  return Math.round(ROBOT_DEFS[kind].hp * difficultyScale(difficulty).hp);
+/** Max HP of a robot at a difficulty. Bosses get tougher with more players. */
+export function robotMaxHp(kind: RobotKind, difficulty: Difficulty, players = 1): number {
+  const def = ROBOT_DEFS[kind];
+  const hp = def.hp + (def.hpPerPlayer ?? 0) * Math.max(0, players - 1);
+  return Math.round(hp * difficultyScale(difficulty).hp);
+}
+
+/** Robots with a boss bar, a killfeed line and a home they defend. */
+export function isBoss(kind: RobotKind): boolean {
+  return kind === 'mech' || kind === 'janitor';
+}
+
+/** Which phase a boss is in (0-based) at this share of its health. */
+export function bossPhase(def: RobotDef, hpShare: number): number {
+  const phases = def.phases ?? [];
+  const index = phases.findIndex((p) => hpShare > p.above);
+  return index < 0 ? Math.max(0, phases.length - 1) : index;
 }
 
 export interface RobotCounts {
@@ -151,6 +197,7 @@ export interface RobotCounts {
   drones: number;
   mannequins: number;
   mechs: number;
+  janitors: number;
 }
 
 /**
@@ -170,6 +217,7 @@ export function robotCounts(players: number, difficulty: Difficulty): RobotCount
     mannequins: count(P.mannequins),
     // One Mall Cop Mech guards its store whatever the difficulty.
     mechs: Math.max(1, Math.round(P.mechs.base + P.mechs.perPlayer * n)),
+    janitors: Math.max(1, Math.round(P.janitors.base + P.janitors.perPlayer * n)),
   };
 }
 
@@ -285,16 +333,9 @@ export const ROBOT_STATE = {
 } as const;
 export type RobotStateName = keyof typeof ROBOT_STATE;
 
-/**
- * The Mall Cop Mech's beat: the biggest store on the ground floor (the spec's
- * "warehouse" comes with the full mall in Phase 8).
- */
-export function mechStoreOf(layout: MallLayout): Store {
-  const ground = layout.stores.filter((s) => s.floor === 0);
-  const area = (s: Store) => (s.maxX - s.minX) * (s.maxZ - s.minZ);
-  let best = ground[0] ?? layout.stores[0]!;
-  for (const s of ground) if (area(s) > area(best)) best = s;
-  return best;
+/** The Mall Cop Mech's beat: the warehouse in the basement (Phase 8). */
+export function mechStoreOf(layout: MallLayout): Area {
+  return areaOf(layout, 'warehouse');
 }
 
 /** Checks robots.json for mistakes (run by tests). */
@@ -315,5 +356,10 @@ export function validateRobotData(): string[] {
   }
   if (!ROBOT_DEFS.drone.flyHeight) errors.push('drone: flyHeight missing');
   if (!ROBOT_DEFS.mech.charge) errors.push('mech: charge missing');
+  const phases = ROBOT_DEFS.janitor.phases ?? [];
+  if (phases.length < 2 || phases.at(-1)?.above !== 0)
+    errors.push('janitor: the last phase must be "above": 0');
+  if (!ROBOT_DEFS.janitor.soap || !ROBOT_DEFS.janitor.charge)
+    errors.push('janitor: soap or charge missing');
   return errors;
 }

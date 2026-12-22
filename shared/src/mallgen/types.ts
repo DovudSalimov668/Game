@@ -16,7 +16,24 @@ export type SolidKind =
   | 'bench'
   | 'planter'
   | 'fountain'
-  | 'workbench';
+  | 'workbench'
+  // Phase 8
+  | 'shaft'
+  | 'stairs'
+  | 'sealedbox'
+  | 'car'
+  | 'forklift'
+  | 'pallet'
+  | 'rack'
+  | 'server'
+  | 'foodcounter'
+  | 'tandoor'
+  | 'kazan'
+  | 'grill'
+  | 'tapchan'
+  | 'table'
+  | 'seat'
+  | 'locker';
 
 /** How a box is drawn. The client maps each id to one Three.js material. */
 export type MaterialId =
@@ -59,8 +76,20 @@ export type ZoneId =
   | 'drones'
   | 'supermarket';
 
-/** Loot tables: every store zone, plus the food stalls (the concourse kiosks). */
-export type LootZoneId = ZoneId | 'foodcourt';
+/**
+ * Loot tables: every store zone, the food stalls (the concourse kiosks), and
+ * the Phase 8 places: each food court counter, the warehouse and the Server Room.
+ */
+export type LootZoneId =
+  | ZoneId
+  | 'foodcourt'
+  | 'tandoor'
+  | 'kazan'
+  | 'grill'
+  | 'noodles'
+  | 'chaikhana'
+  | 'warehouse'
+  | 'serverroom';
 
 /**
  * A place where the server may put an item (Phase 3). `x, y, z` is where the
@@ -75,6 +104,55 @@ export interface LootSpot {
   readonly floor: number;
   readonly zone: LootZoneId;
   readonly surface: 'shelf' | 'counter' | 'kiosk';
+}
+
+/** Any rectangle on one floor. */
+export interface Place extends Rect {
+  readonly floor: number;
+}
+
+export type AreaKind = 'foodcourt' | 'parking' | 'warehouse' | 'lair' | 'serverroom';
+
+/** Phase 8: a big named place that isn't a store (the food court, the warehouse...). */
+export interface Area extends Place {
+  readonly kind: AreaKind;
+  readonly name: string;
+}
+
+/**
+ * Phase 8: an elevator. It has no state of its own: where it is follows from
+ * the server clock (see elevator.ts), so it never has to be sent.
+ */
+export interface Elevator extends Rect {
+  readonly id: number;
+  /** The rectangle is the cabin. The door is on this side of it, along Z. */
+  readonly doorSide: 1 | -1;
+  readonly doorMinX: number;
+  readonly doorMaxX: number;
+  readonly minFloor: number;
+  readonly maxFloor: number;
+  /** Shifts its timetable, so the two elevators aren't in sync. */
+  readonly phaseMs: number;
+}
+
+/** Phase 8: one flight of stairs between two floors, for the robots' map. */
+export interface StairLink {
+  readonly fromFloor: number;
+  readonly toFloor: number;
+  /** Points to walk through, bottom to top (including both landings). */
+  readonly via: readonly { readonly x: number; readonly z: number }[];
+}
+
+/** Phase 8: a sealed box: hold E for 2 s to open it. The box is also a solid. */
+export interface SealedBox extends Box {
+  readonly id: number;
+  readonly floor: number;
+  readonly zone: LootZoneId;
+}
+
+/** Phase 8: the hidden door of the Server Room. */
+export interface SecretDoor extends Box {
+  readonly floor: number;
 }
 
 export interface Store extends Rect {
@@ -97,8 +175,10 @@ export interface Sign {
   readonly z: number;
   readonly width: number;
   readonly height: number;
-  /** Direction the readable side faces along Z. */
+  /** Direction the readable side faces along Z (or along X with `axis: 'x'`). */
   readonly facing: 1 | -1;
+  /** Phase 8: signs above escalators face along the concourse. Default 'z'. */
+  readonly axis?: 'x' | 'z';
 }
 
 export interface SpawnPoint {
@@ -128,7 +208,10 @@ export interface MallLayout {
   readonly width: number;
   readonly depth: number;
   readonly floorHeight: number;
+  /** Shopping floors: 0 (ground) to floors - 1. */
   readonly floors: number;
+  /** The lowest floor: -1, the basement (Phase 8). Its floor is at y = -floorHeight. */
+  readonly minFloor: number;
   readonly atrium: Rect;
   readonly solids: readonly Solid[];
   readonly decor: readonly Decor[];
@@ -138,4 +221,12 @@ export interface MallLayout {
   readonly spawnPoints: readonly SpawnPoint[];
   readonly lootSpots: readonly LootSpot[];
   readonly workbenches: readonly Workbench[];
+  // --- Phase 8 ---
+  readonly areas: readonly Area[];
+  readonly elevators: readonly Elevator[];
+  readonly stairs: readonly StairLink[];
+  readonly sealedBoxes: readonly SealedBox[];
+  readonly secretDoor: SecretDoor;
+  /** Hanging direction signs ("UP · FLOOR 2"). */
+  readonly wayfinding: readonly Sign[];
 }

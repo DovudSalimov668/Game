@@ -11,6 +11,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  NormalBlending,
   SphereGeometry,
   SRGBColorSpace,
   TorusGeometry,
@@ -53,7 +54,7 @@ const glow = (color: string, opacity = 1) =>
     color,
     transparent: opacity < 1,
     opacity,
-    blending: opacity < 1 ? AdditiveBlending : undefined,
+    blending: opacity < 1 ? AdditiveBlending : NormalBlending,
     depthWrite: opacity >= 1,
   });
 
@@ -144,6 +145,8 @@ export function buildRobot(kind: RobotKind): RobotParts {
       return buildMannequin();
     case 'mech':
       return buildMech();
+    case 'janitor':
+      return buildJanitor();
   }
 }
 
@@ -387,6 +390,131 @@ function buildMech(): RobotParts {
       light.dispose();
       badgeMat.dispose();
       badgeTex.dispose();
+    },
+  };
+}
+
+/**
+ * The Janitor Unit (Phase 8): a floor-scrubbing machine that grew arms. A wide
+ * base with two spinning brushes, a water tank for a chest, a bucket on its
+ * back, one arm that is a mop and one with a soap nozzle, and a single eye.
+ */
+function buildJanitor(): RobotParts {
+  const root = new Group();
+  const body = new Group();
+  root.add(body);
+  const light = glow('#3fe0ff');
+  const owned: { dispose(): void }[] = [light];
+  const own = <T extends { dispose(): void }>(thing: T): T => {
+    owned.push(thing);
+    return thing;
+  };
+  const paint = own(new MeshLambertMaterial({ color: '#f2a33a' }));
+  const teal = own(new MeshLambertMaterial({ color: '#2d7f8f' }));
+  const dark = own(new MeshLambertMaterial({ color: '#22262f' }));
+  const steel = own(new MeshLambertMaterial({ color: '#b9c0cc' }));
+  const rope = own(new MeshLambertMaterial({ color: '#dfe6ea' }));
+  const water = own(new MeshBasicMaterial({ color: '#7fe3ff', transparent: true, opacity: 0.55 }));
+  const part = (
+    parent: Object3D,
+    geometry: ConstructorParameters<typeof Mesh>[0],
+    material: ConstructorParameters<typeof Mesh>[1],
+    x: number,
+    y: number,
+    z: number,
+  ): Mesh => {
+    const m = mesh(own(geometry as { dispose(): void } & typeof geometry), material);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+
+  // The scrubber base.
+  part(body, new BoxGeometry(1.9, 0.55, 1.7), paint, 0, 0.5, 0);
+  part(body, new BoxGeometry(2.0, 0.14, 1.8), dark, 0, 0.27, 0);
+  part(body, new BoxGeometry(1.5, 0.12, 0.04), MAT.mechYellow, 0, 0.62, -0.87);
+  const spinners: Object3D[] = [];
+  for (const side of [-1, 1]) {
+    const brush = new Group();
+    brush.position.set(side * 0.55, 0.12, -0.75);
+    part(brush, new CylinderGeometry(0.5, 0.56, 0.16, 18), teal, 0, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      const bristle = part(brush, new BoxGeometry(0.5, 0.05, 0.08), rope, 0, -0.06, 0);
+      bristle.rotation.y = (i * Math.PI) / 3;
+      bristle.position.set(
+        Math.cos((i * Math.PI) / 3) * 0.32,
+        -0.06,
+        -Math.sin((i * Math.PI) / 3) * 0.32,
+      );
+    }
+    body.add(brush);
+    spinners.push(brush);
+  }
+  for (const x of [-0.9, 0.9]) {
+    const wheel = part(body, new CylinderGeometry(0.3, 0.3, 0.2, 16), dark, x, 0.3, 0.55);
+    wheel.rotation.z = Math.PI / 2;
+  }
+
+  // Upper body: a tank you can see the water in.
+  const torso = new Group();
+  torso.position.y = 0.8;
+  body.add(torso);
+  part(torso, new CylinderGeometry(0.3, 0.45, 0.3, 14), dark, 0, 0.1, 0);
+  part(torso, new BoxGeometry(1.3, 1.0, 0.9), teal, 0, 0.75, 0);
+  part(torso, new BoxGeometry(0.8, 0.6, 0.06), water, 0, 0.72, -0.46);
+  part(torso, new BoxGeometry(0.92, 0.72, 0.04), dark, 0, 0.72, -0.44);
+  part(torso, new BoxGeometry(1.4, 0.12, 1.0), paint, 0, 1.28, 0);
+  // Bucket on its back.
+  part(torso, new CylinderGeometry(0.36, 0.28, 0.55, 16), MAT.mechYellow, 0, 0.85, 0.68);
+
+  // Head: a dome with one big eye that shows its mood, and a warning lamp.
+  const head = new Group();
+  head.position.y = 1.36;
+  torso.add(head);
+  part(head, new CylinderGeometry(0.18, 0.22, 0.14, 12), dark, 0, 0.05, 0);
+  part(head, new SphereGeometry(0.42, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), steel, 0, 0.12, 0);
+  part(head, new CylinderGeometry(0.43, 0.43, 0.16, 18), paint, 0, 0.1, 0);
+  const eye = part(head, new CylinderGeometry(0.15, 0.15, 0.08, 18), light, 0, 0.27, -0.41);
+  eye.rotation.x = Math.PI / 2 - 0.25;
+  part(head, new CylinderGeometry(0.08, 0.1, 0.16, 10), light, 0, 0.6, 0.02);
+
+  const joints: Record<string, Object3D> = { torso, head };
+  // Right arm: the mop. Left arm: the soap nozzle.
+  for (const side of [-1, 1] as const) {
+    const shoulder = new Group();
+    shoulder.position.set(side * 0.82, 1.05, 0);
+    part(shoulder, new SphereGeometry(0.24, 12, 10), dark, 0, 0, 0);
+    part(shoulder, new CylinderGeometry(0.12, 0.12, 0.75, 10), steel, 0, -0.42, 0);
+    if (side === 1) {
+      part(shoulder, new CylinderGeometry(0.05, 0.05, 2.1, 8), MAT.mechYellow, 0, -1.05, -0.05);
+      part(shoulder, new BoxGeometry(0.9, 0.12, 0.2), dark, 0, -2.05, -0.05);
+      for (let i = 0; i < 9; i++) {
+        const strand = part(
+          shoulder,
+          new BoxGeometry(0.09, 0.42, 0.16),
+          rope,
+          -0.4 + i * 0.1,
+          -2.28,
+          -0.05,
+        );
+        strand.rotation.z = (i - 4) * 0.06;
+      }
+    } else {
+      part(shoulder, new BoxGeometry(0.34, 0.36, 0.34), paint, 0, -0.95, 0);
+      part(shoulder, new CylinderGeometry(0.1, 0.16, 0.4, 12), dark, 0, -1.3, 0);
+      part(shoulder, new SphereGeometry(0.1, 10, 8), water, 0, -1.52, 0);
+    }
+    torso.add(shoulder);
+    joints[side === 1 ? 'mop' : 'nozzle'] = shoulder;
+  }
+  return {
+    root,
+    body,
+    light,
+    spinners,
+    joints,
+    dispose: () => {
+      for (const thing of owned) thing.dispose();
     },
   };
 }

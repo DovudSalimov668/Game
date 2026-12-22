@@ -7,12 +7,14 @@ import {
   GADGET_RATE_LIMIT,
   GEAR_RATE_LIMIT,
   INPUT_RATE_LIMIT,
+  INTERACT_RATE_LIMIT,
   ITEM_RATE_LIMIT,
   LOBBY_RATE_LIMIT,
   MAX_MESSAGE_BYTES,
   MAX_PLAYERS,
   PING_RATE_LIMIT,
   PLAYER_COLORS,
+  SCORE_INTERVAL_MS,
   SERVER_TICK_HZ,
   SNAPSHOT_HZ,
   type Appearance,
@@ -29,6 +31,7 @@ import { Server, type Socket } from 'socket.io';
 import { runAdminCommand } from './admin';
 import { Game, type ItemResult } from './Game';
 import { TokenBucket } from './rateLimit';
+import type { PlayerProfile } from './systems/score';
 import {
   parseAdmin,
   parseAppearance,
@@ -41,6 +44,7 @@ import {
   parseFuse,
   parseHello,
   parseInput,
+  parseInteract,
   parsePickup,
   parseProfile,
   parseReady,
@@ -78,6 +82,7 @@ interface RoomPlayer {
     fusion: TokenBucket;
     gear: TokenBucket;
     gadget: TokenBucket;
+    interact: TokenBucket;
   };
 }
 
@@ -124,6 +129,9 @@ export class Room {
   private snapshotAccumulator = 0;
   private tickMsAverage = 0;
   private nextNumber = 1;
+  /** Phase 8: names and looks of everyone who played this match, also after they left. */
+  private readonly profiles = new Map<string, PlayerProfile>();
+  private scoresSentAt = 0;
   private nextOrder = 0;
 
   constructor(httpServer: HttpServer, options: RoomOptions = {}) {
@@ -172,6 +180,7 @@ export class Room {
       fusion: new TokenBucket(FUSION_RATE_LIMIT, this.now),
       gear: new TokenBucket(GEAR_RATE_LIMIT, this.now),
       gadget: new TokenBucket(GADGET_RATE_LIMIT, this.now),
+      interact: new TokenBucket(INTERACT_RATE_LIMIT, this.now),
     };
     const me = (): RoomPlayer | undefined =>
       socket.data.playerId ? this.players.get(socket.data.playerId) : undefined;
@@ -403,6 +412,22 @@ export class Room {
       this.afterItemAction(player, this.game.vent(player.id));
     });
 
+    // --- Phase 8: holding E on a sealed box or the Server Room door. ---
+
+    socket.on('interact', (payload) => {
+      const player = me();
+      if (!player || !this.game || !limits.interact.tryTake()) return;
+      const parsed = parseInteract(payload as unknown);
+      if (!parsed.ok) return;
+      this.afterItemAction(player, this.game.startHold(player.id, parsed.value));
+    });
+
+    // Letting go is never rate-limited: it can only stop something.
+    socket.on('stopInteract', () => {
+      const player = me();
+      if (player) this.game?.stopHold(player.id);
+    });
+
     socket.on('chat', (payload) => {
       const player = me();
       if (!player) return;
@@ -479,6 +504,13 @@ export class Room {
           if (mode === 'off') return `Robots are off (${removed} removed).`;
           return `Removed ${removed} robots. New ones arrive in 5 seconds.`;
         },
+        time: (seconds) => {
+          if (!this.cheats) return CHEATS_OFF;
+          if (!this.game) return 'Start a match first.';
+          this.game.setTimeLeft(seconds);
+          this.broadcastLobby(); // carries the new end time
+          return `The mall closes in ${Math.round(seconds)} seconds.`;
+        },
       });
       this.notice(player, 'info', result);
     });
@@ -511,7 +543,10 @@ export class Room {
       colorOf: (id) => this.players.get(id)?.color ?? '#ffffff',
     });
     this.game = game;
+    this.profiles.clear();
+    this.scoresSentAt = 0;
     for (const player of this.players.values()) this.enterMatch(player, game);
+    game.announce(`The mall is closed. You have ${this.settings.matchMinutes} minutes. Good luck!`);
     this.broadcastLobby();
     this.systemChat(
       `Match started: mall "${this.settings.seed}", ${this.settings.matchMinutes} minutes.`,
@@ -522,6 +557,8 @@ export class Room {
 
   private enterMatch(player: RoomPlayer, game: Game): void {
     const spawn = game.addPlayer(player.id);
+    const { name, color, appearance, isBot } = player;
+    this.profiles.set(player.id, { name, color, appearance, isBot });
     player.socket.emit('matchStart', { seed: game.settings.seed, endsAt: game.endsAt, spawn });
     player.socket.emit('worldItems', { items: game.loot.all() });
     const inventory = game.inventoryPayload(player.id);
@@ -530,9 +567,12 @@ export class Room {
     for (const gear of game.allGear()) player.socket.emit('gear', gear);
     const mine = game.gearOf(player.id);
     if (mine) this.emitToMatch(game, 'gear', mine);
+    // Phase 8: which boxes are open, and the scoreboard.
+    player.socket.emit('mallState', game.mallState());
+    this.emitToMatch(game, 'scores', { rows: game.scoreRows() });
   }
 
-  private emitToMatch<E extends 'gear' | 'fx' | 'killfeed'>(
+  private emitToMatch<E extends 'gear' | 'fx' | 'killfeed' | 'scores' | 'announce' | 'mallState'>(
     game: Game,
     event: E,
     ...args: Parameters<ServerToClientEvents[E]>
@@ -595,20 +635,39 @@ export class Room {
       const gear = game.gearOf(id);
       if (gear) this.emitToMatch(game, 'gear', gear);
     }
-    for (const notice of combat.notices) {
+    for (const notice of [...combat.notices, ...events.notices]) {
       const player = this.players.get(notice.playerId);
       if (player) this.notice(player, 'info', notice.message);
+    }
+
+    // Phase 8: the PA, opened boxes and doors, and the live scoreboard.
+    for (const announcement of events.announcements) {
+      this.emitToMatch(game, 'announce', announcement);
+      this.log(`[pa]    ${announcement.text}`);
+    }
+    if (events.mallState) this.emitToMatch(game, 'mallState', events.mallState);
+    const now = this.now();
+    if (game.scores.dirty && now - this.scoresSentAt >= SCORE_INTERVAL_MS) {
+      game.scores.dirty = false;
+      this.scoresSentAt = now;
+      this.emitToMatch(game, 'scores', { rows: game.scoreRows() });
     }
   }
 
   private endMatch(reason: MatchEndPayload['reason']): void {
     if (!this.game) return;
     this.stopLoop();
+    const results = this.game.results((id) => this.profiles.get(id));
     this.game = null;
     for (const player of this.players.values()) if (!player.isBot) player.ready = false;
-    this.io.emit('matchEnd', { reason });
+    this.io.emit('matchEnd', { reason, results });
     this.broadcastLobby();
-    this.systemChat(reason === 'time' ? 'The mall is closing! Match over.' : 'Match over.');
+    const winner = results[0];
+    this.systemChat(
+      `${reason === 'time' ? 'The mall is closing! Match over.' : 'Match over.'}${
+        winner && winner.score > 0 ? ` ${winner.name} wins with ${winner.score} points!` : ''
+      }`,
+    );
     this.log(`[match] ended (${reason})`);
   }
 

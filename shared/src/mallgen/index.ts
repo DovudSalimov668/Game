@@ -1,10 +1,14 @@
-import { CollisionWorld } from '../physics/collisionWorld';
+import { MallWorld } from './elevator';
 import type { MallLayout } from './types';
 
 export * from './generateMall';
+export * from './elevator';
+export { floorLabel } from './vertical';
+export { SEALED_BOX } from './builder';
+export * from './places';
 export type * from './types';
 
-/** Builds the collision world (solids + escalator ramps) for a generated mall. */
-export function buildCollisionWorld(layout: MallLayout): CollisionWorld {
-  return new CollisionWorld(layout.solids, layout.ramps);
+/** Builds the collision world of a generated mall: solids, ramps, elevators and doors. */
+export function buildCollisionWorld(layout: MallLayout): MallWorld {
+  return new MallWorld(layout);
 }

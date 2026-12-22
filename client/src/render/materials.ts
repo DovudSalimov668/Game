@@ -72,6 +72,8 @@ export interface MallMaterials {
   products: MeshLambertMaterial;
   /** Flickering ceiling panels (instanced, colored per instance). */
   panelInstanced: MeshBasicMaterial;
+  /** Round things with their colors in the vertices: ovens, pots, teapots (Phase 8). */
+  shapes: MeshLambertMaterial;
 }
 
 export function createMallMaterials(signTexture: Texture, skyTexture: Texture): MallMaterials {
@@ -165,5 +167,6 @@ export function createMallMaterials(signTexture: Texture, skyTexture: Texture): 
     storeFloor,
     products: new MeshLambertMaterial({ color: '#ffffff' }),
     panelInstanced: new MeshBasicMaterial({ color: '#ffffff', toneMapped: false }),
+    shapes: new MeshLambertMaterial({ vertexColors: true }),
   };
 }

@@ -1,5 +1,6 @@
 import combatJson from '../data/combat.json';
 import type { MallLayout } from '../mallgen/types';
+import { floorOf, placeAt } from '../mallgen/places';
 import type { Box } from '../physics/geometry';
 import { rayBox } from '../physics/raycast';
 import type { Rng } from '../rng';
@@ -617,23 +618,19 @@ export function inMeleeArc(
 /**
  * How bright it is at a point (0..1): the atrium under the skylight is the
  * brightest (more so on the top floors), stores have their lights, the
- * concourse is dimmer, the basement (Phase 8) is dark.
+ * concourse is dimmer, the basement is dark.
  */
 export function lightLevel(layout: MallLayout, x: number, y: number, z: number): number {
   const L = LIGHT_LEVELS;
   if (y < -1) return L.basement;
-  const floor = Math.max(0, Math.floor((y + 0.5) / layout.floorHeight));
+  const floor = floorOf(layout, y);
   const a = layout.atrium;
   if (x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ) {
     const t = layout.floors > 1 ? floor / (layout.floors - 1) : 1;
     return L.atriumBottom + (L.atriumTop - L.atriumBottom) * Math.min(1, t);
   }
-  for (const st of layout.stores) {
-    if (st.floor === floor && x >= st.minX && x <= st.maxX && z >= st.minZ && z <= st.maxZ) {
-      return L.store;
-    }
-  }
-  return L.concourse;
+  // Stores and the food court are lit.
+  return placeAt(layout, x, y, z) ? L.store : L.concourse;
 }
 
 /** Solar items: cooldowns tick at 0.6x in the dark, up to 1.4x in full light. */

@@ -2,6 +2,7 @@ import {
   PING_INTERVAL_MS,
   PROTOCOL_VERSION,
   type AdminCommand,
+  type AnnouncePayload,
   type Appearance,
   type ChatMessage,
   type ClientToServerEvents,
@@ -12,14 +13,17 @@ import {
   type GearPayload,
   type KillfeedPayload,
   type InputCommand,
+  type InteractTarget,
   type InventoryPayload,
   type FusionEventPayload,
   type ItemEventPayload,
   type JackpotPayload,
   type LobbyState,
+  type MallStatePayload,
   type MatchEndPayload,
   type MatchSettings,
   type MatchStartPayload,
+  type ScoresPayload,
   type ServerNoticePayload,
   type ServerToClientEvents,
   type SnapshotPayload,
@@ -55,6 +59,9 @@ export interface NetEvents {
   onFeedback(payload: FeedbackPayload): void;
   onKillfeed(payload: KillfeedPayload): void;
   onDeath(payload: DeathPayload): void;
+  onMallState(payload: MallStatePayload): void;
+  onScores(payload: ScoresPayload): void;
+  onAnnounce(payload: AnnouncePayload): void;
 }
 
 /** Network statistics for the F3 overlay. */
@@ -139,6 +146,9 @@ export class NetClient {
     socket.on('feedback', (payload) => events.onFeedback(payload));
     socket.on('killfeed', (payload) => events.onKillfeed(payload));
     socket.on('death', (payload) => events.onDeath(payload));
+    socket.on('mallState', (payload) => events.onMallState(payload));
+    socket.on('scores', (payload) => events.onScores(payload));
+    socket.on('announce', (payload) => events.onAnnounce(payload));
     socket.on('snapshot', (snapshot) => {
       this.snapshotCount++;
       // Approximate size on the wire (Socket.IO sends JSON text).
@@ -244,5 +254,14 @@ export class NetClient {
 
   vent(): void {
     this.socket.emit('vent');
+  }
+
+  /** Phase 8: holding E on a sealed box or the secret door. */
+  interact(target: InteractTarget): void {
+    this.socket.emit('interact', target);
+  }
+
+  stopInteract(): void {
+    this.socket.emit('stopInteract');
   }
 }

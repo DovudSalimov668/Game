@@ -29,7 +29,8 @@ export class Predictor {
   state: MoveState;
   /** Feet position after the previous step, for render interpolation. */
   readonly prev = { x: 0, y: 0, z: 0 };
-  private pending: InputCommand[] = [];
+  /** Inputs the server hasn't confirmed, each with the server time it was made for. */
+  private pending: { command: InputCommand; time: number }[] = [];
   private seq = 0;
 
   constructor(spawn: SpawnPoint) {
@@ -50,14 +51,19 @@ export class Predictor {
     return this.pending.length;
   }
 
-  /** Predicts one step and returns the numbered command to send to the server. */
-  step(input: MoveInput, world: CollisionWorld, dt: number): InputCommand {
+  /**
+   * Predicts one step and returns the numbered command to send to the server.
+   * `time` is the server time this step stands for: elevators are where the
+   * clock says, so a replay has to look at them at the same moment again.
+   */
+  step(input: MoveInput, world: CollisionWorld, dt: number, time = 0): InputCommand {
     const command: InputCommand = { ...input, seq: ++this.seq };
     this.prev.x = this.state.x;
     this.prev.y = this.state.y;
     this.prev.z = this.state.z;
+    world.time = time;
     stepMovement(this.state, command, dt, world);
-    this.pending.push(command);
+    this.pending.push({ command, time });
     // Safety valve: if the server stops answering, don't grow forever.
     if (this.pending.length > 240) this.pending.shift();
     return command;
@@ -74,9 +80,19 @@ export class Predictor {
     dt: number,
   ): { dx: number; dy: number; dz: number } {
     const before = { x: this.state.x, y: this.state.y, z: this.state.z };
-    this.pending = this.pending.filter((input) => input.seq > own.ack);
+    this.pending = this.pending.filter((p) => p.command.seq > own.ack);
     this.state = { ...own.state };
-    for (const input of this.pending) stepMovement(this.state, input, dt, world);
+    const now = world.time;
+    for (const { command, time } of this.pending) {
+      world.time = time;
+      stepMovement(this.state, command, dt, world);
+    }
+    // The snapshot is a few milliseconds old, and the elevator moved on since.
+    world.time = now;
+    const platform = this.state.grounded
+      ? world.carry(this.state.x, this.state.y, this.state.z)
+      : null;
+    if (platform !== null) this.state.y = platform;
     const delta = {
       dx: this.state.x - before.x,
       dy: this.state.y - before.y,

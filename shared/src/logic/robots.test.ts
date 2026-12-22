@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   inRobotFov,
   inViewCone,
+  isBoss,
+  ROBOT_DEFS,
+  ROBOT_KINDS,
   robotCounts,
   robotHitBox,
   robotMaxHp,
@@ -9,8 +12,6 @@ import {
   turnToward,
   validateRobotData,
   yawToward,
-  ROBOT_DEFS,
-  ROBOT_KINDS,
 } from './robots';
 
 describe('robot data', () => {
@@ -18,11 +19,14 @@ describe('robot data', () => {
     expect(validateRobotData()).toEqual([]);
   });
 
-  it('has all four Phase 6 robots, the Mech the toughest', () => {
-    expect(ROBOT_KINDS).toEqual(['vacuum', 'drone', 'mannequin', 'mech']);
+  it('has the four Phase 6 robots and the Janitor (Phase 8), the bosses the toughest', () => {
+    expect(ROBOT_KINDS).toEqual(['vacuum', 'drone', 'mannequin', 'mech', 'janitor']);
     const hp = ROBOT_KINDS.map((k) => ROBOT_DEFS[k].hp);
-    expect(Math.max(...hp)).toBe(ROBOT_DEFS.mech.hp);
-    expect(robotMaxHp('mech', 'hard')).toBeGreaterThan(robotMaxHp('mech', 'easy'));
+    expect([...hp].sort((a, b) => a - b)).toEqual(hp);
+    expect(ROBOT_KINDS.filter(isBoss)).toEqual(['mech', 'janitor']);
+    // More players = a tougher Janitor, but the same Mech.
+    expect(robotMaxHp('janitor', 'normal', 4)).toBeGreaterThan(robotMaxHp('janitor', 'normal'));
+    expect(robotMaxHp('mech', 'normal', 4)).toBe(robotMaxHp('mech', 'normal'));
   });
 
   it('never makes fewer than one of each kind', () => {

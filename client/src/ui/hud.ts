@@ -16,8 +16,8 @@ export interface Hud {
     pingMs: number | null,
   ): void;
   setStamina(fraction: number): void;
-  /** Floor number and the store you're standing in (null = in the concourse). */
-  setLocation(floor: number, store: string | null): void;
+  /** The floor's name and the store or area you're standing in (null = in the concourse). */
+  setLocation(floorName: string, place: string | null): void;
   showPlayPrompt(visible: boolean): void;
   setPromptMessage(message: string): void;
   toast(message: string): void;
@@ -59,10 +59,9 @@ export function createHud(): Hud {
       staminaWrap.classList.toggle('hidden', fraction >= 0.999);
       staminaWrap.classList.toggle('low', fraction < 0.2);
     },
-    setLocation(floor, store) {
-      const floorName = floor === 0 ? 'Ground floor' : `Floor ${floor}`;
-      floorLabel.textContent = store ? `${floorName} · ${store}` : floorName;
-      floorLabel.classList.toggle('in-store', store !== null);
+    setLocation(floorName, place) {
+      floorLabel.textContent = place ? `${floorName} · ${place}` : floorName;
+      floorLabel.classList.toggle('in-store', place !== null);
     },
     showPlayPrompt(visible) {
       prompt.hidden = !visible;

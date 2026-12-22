@@ -17,6 +17,7 @@ const REST: PoseInput = {
   hit: 0,
   down: 0,
   pitch: 0,
+  cheer: 0,
 };
 
 const pose = (input: Partial<PoseInput>): Pose => computePose({ ...REST, ...input }, createPose());
@@ -153,6 +154,16 @@ describe('computePose', () => {
     expect(hit.armLZ).toBeLessThan(calm.armLZ - 0.3);
     expect(hit.armRZ).toBeGreaterThan(calm.armRZ + 0.3);
     expect(hit.torsoX).toBeGreaterThan(calm.torsoX + 0.2);
+  });
+
+  it('cheering puts both hands above the head (Phase 8)', () => {
+    for (const time of [0, 0.3, 0.6]) {
+      const p = pose({ cheer: 1, time });
+      expect(p.armLX).toBeGreaterThan(2.4);
+      expect(p.armRX).toBeGreaterThan(2.4);
+      expect(p.armLZ).toBeLessThan(0); // spread apart, not crossed
+      expect(p.armRZ).toBeGreaterThan(0);
+    }
   });
 
   it('knocked out: limp and straight, whatever was going on before', () => {

@@ -36,6 +36,7 @@ import {
   type FusePayload,
   type HelloPayload,
   type InputPayload,
+  type InteractPayload,
   type MatchSettings,
   type PickupPayload,
   type ProfilePayload,
@@ -188,6 +189,7 @@ export const adminSchema = z.discriminatedUnion('command', [
   z.object({ command: z.literal('luck') }),
   z.object({ command: z.literal('spawnRobot'), kind: z.enum(ROBOT_KINDS) }),
   z.object({ command: z.literal('robots'), mode: z.enum(['on', 'off', 'clear']) }),
+  z.object({ command: z.literal('time'), seconds: z.number().min(5).max(3600) }),
 ]);
 
 /** Phase 4. Bench ids are small numbers; the Game checks they exist and are close. */
@@ -212,6 +214,12 @@ const equipSlotSchema = z.enum(EQUIP_SLOTS);
 
 export const equipSchema = z.object({ uid: itemUidSchema, slot: equipSlotSchema });
 export const unequipSchema = z.object({ slot: equipSlotSchema });
+/** Phase 8: which box (or the one secret door) you're holding E on. */
+export const interactSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('box'), id: z.number().int().min(0).max(999) }),
+  z.object({ kind: z.literal('door'), id: z.literal(0) }),
+]);
+
 export const slotSchema = z.object({ slot: z.union([z.literal(0), z.literal(1)]) });
 
 export const readySchema = z.boolean();
@@ -242,6 +250,8 @@ export const parseProfile = (raw: unknown): ParseResult<ProfilePayload> =>
   parseWith(profileSchema, raw);
 export const parseAppearance = (raw: unknown): ParseResult<Appearance> =>
   parseWith(appearanceSchema, raw);
+export const parseInteract = (raw: unknown): ParseResult<InteractPayload> =>
+  parseWith(interactSchema, raw);
 export const parseSettings = (raw: unknown): ParseResult<MatchSettings> =>
   parseWith(settingsSchema, raw);
 export const parseInput = (raw: unknown): ParseResult<InputPayload> => parseWith(inputSchema, raw);

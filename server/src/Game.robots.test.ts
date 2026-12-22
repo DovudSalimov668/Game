@@ -56,18 +56,19 @@ describe('nav grid (robot pathfinding)', () => {
   const layout = generateMall('overclock');
   const nav = buildNavGrid(layout, buildCollisionWorld(layout));
 
-  it('covers both floors, links them with the 4 escalators, and is one connected area', () => {
-    expect(nav.levels).toBe(2);
-    expect(nav.linkCount).toBe(4);
+  it('covers all five floors, links them with escalators and stairs, in one connected area', () => {
+    expect(nav.levels).toBe(5);
+    expect(nav.linkCount).toBe(16 + 8);
     let walkable = 0;
-    const areas = new Set<number>();
+    const areas = new Map<number, number>();
     for (let i = 0; i < nav.size; i++) {
       if (nav.walkable[i] !== 1) continue;
       walkable++;
-      areas.add(nav.component[i]!);
+      areas.set(nav.component[i]!, (areas.get(nav.component[i]!) ?? 0) + 1);
     }
-    expect(walkable).toBeGreaterThan(10_000);
-    expect(areas.size).toBe(1);
+    expect(walkable).toBeGreaterThan(30_000);
+    // Everything except the locked Server Room and a few closets under the stairs.
+    expect(walkable - Math.max(...areas.values())).toBeLessThan(300);
   });
 
   it('keeps shelves, walls and the atrium hole out of the map', () => {
@@ -137,18 +138,18 @@ describe('robot population', () => {
     }
     const p = small.getPlayer('p1')!.state;
     for (const r of small.robots.all) {
-      if (r.kind === 'mech') continue;
-      expect(Math.hypot(r.move.x - p.x, r.move.z - p.z)).toBeGreaterThan(20);
+      if (r.kind === 'mech' || r.kind === 'janitor') continue; // bosses stay at home
+      expect(Math.hypot(r.move.x - p.x, r.move.y - p.y, r.move.z - p.z)).toBeGreaterThan(20);
     }
   });
 
-  it('puts the Mall Cop Mech in the biggest ground-floor store', () => {
+  it('puts the Mall Cop Mech in the warehouse', () => {
     const game = newGame();
     game.addPlayer('p1');
     game.tick(TICK);
     const mech = game.robots.all.find((r) => r.kind === 'mech')!;
     const store = mechStore(game.layout);
-    expect(store.floor).toBe(0);
+    expect(store.floor).toBe(-1);
     expect(mech.move.x).toBeGreaterThan(store.minX);
     expect(mech.move.x).toBeLessThan(store.maxX);
     expect(mech.move.z).toBeGreaterThan(store.minZ);
@@ -266,15 +267,15 @@ describe('robot AI', () => {
       for (let dx = -6; dx <= 6 && !spot; dx++) {
         const x = cx + dx;
         const z = cz + dz;
-        if (nav.lineWalkable(0, x, z, x + 9, z)) spot = { x, z };
+        if (nav.lineWalkable(-1, x, z, x + 9, z)) spot = { x, z };
       }
     }
     expect(spot).not.toBeNull();
-    const mech = game.robots.spawnNear('mech', spot!.x + 9, 0, spot!.z, Math.PI / 2)!;
+    const mech = game.robots.spawnNear('mech', spot!.x + 9, -5, spot!.z, Math.PI / 2)!;
     // spawnNear put it 4 m in front of (x+9) facing +X... just move it where we want it.
     Object.assign(mech.move, { x: spot!.x, z: spot!.z, yaw: -Math.PI / 2 });
     Object.assign(mech.home, {});
-    place(game, 'p1', spot!.x + 9, spot!.z, 0, Math.PI / 2);
+    place(game, 'p1', spot!.x + 9, spot!.z, -5, Math.PI / 2);
     const fx: string[] = [];
     let knocked = 0;
     run(game, 4, () => {
@@ -299,6 +300,37 @@ describe('robot AI', () => {
     expect(vac.move.y).toBeGreaterThan(4.9);
     const p = game.getPlayer('p1')!.state;
     expect(Math.hypot(vac.move.x - p.x, vac.move.z - p.z)).toBeLessThan(3);
+  });
+
+  it('a robot far from home walks back instead of flapping between chase and return', () => {
+    const game = emptyGame();
+    game.addPlayer('p1');
+    const vac = robotAt(game, 'vacuum', 4, 9);
+    // Its home is two floors up, and a player stands right in front of it.
+    Object.assign(vac.home, { level: 2 });
+    place(game, 'p1', 9, 9);
+    const states: string[] = [];
+    run(game, 3, () => {
+      if (states.at(-1) !== vac.state) states.push(vac.state);
+    });
+    expect(states.length).toBeLessThan(5);
+    expect(vac.targetId).toBeNull();
+  });
+
+  it('a drone alarm calls robots on its own floor only', () => {
+    const game = emptyGame();
+    game.addPlayer('p1');
+    place(game, 'p1', 26, 9);
+    const same = robotAt(game, 'vacuum', 42, 9);
+    const above = robotAt(game, 'vacuum', 30, 9, 5);
+    const drone = robotAt(game, 'drone', 26, 3);
+    drone.move.yaw = Math.PI; // facing the player (+Z)
+    let called = false;
+    run(game, 1.5, () => {
+      called ||= same.state === 'alert' || same.state === 'chase';
+      expect(above.state === 'alert' && above.investigate?.level === 0).toBe(false);
+    });
+    expect(called).toBe(true);
   });
 
   it('robots ignore players with spawn protection', () => {
@@ -365,7 +397,7 @@ describe('fighting robots', () => {
     expect(man.hp).toBe(0);
     expect(game.robots.all.includes(man)).toBe(false);
     expect(game.loot.count).toBeGreaterThan(before);
-    expect(game.robots.kills.get('p1')?.mannequin).toBe(1);
+    expect(game.scoreRows()[0]).toMatchObject({ id: 'p1', robots: 1, score: 60 });
   });
 
   it('the Mech drops Prototype or Quantum parts and makes the killfeed', () => {
@@ -426,7 +458,7 @@ describe('robots in snapshots and performance', () => {
     expect(game.robots.stats.skipped).toBeGreaterThan(0);
   });
 
-  it('a full mall of robots for 8 players runs well under a millisecond per tick on average', () => {
+  it('a full mall of robots for 8 players takes a small part of the 33 ms tick', () => {
     const game = newGame('hard');
     for (let i = 1; i <= 8; i++) game.addPlayer(`p${i}`);
     run(game, 1);

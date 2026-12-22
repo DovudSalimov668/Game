@@ -3,7 +3,9 @@ import type { Appearance } from '../logic/appearance';
 import type { EquipSlot } from '../logic/combat';
 import type { ItemInstance, Tier } from '../logic/items';
 import type { MoveInput, MoveState } from '../logic/movement';
+import type { InteractTarget } from '../logic/interact';
 import type { RobotKind } from '../logic/robots';
+import type { ResultRow, ScoreRow } from '../logic/score';
 import type { UseAction } from '../logic/status';
 import type { SpawnPoint } from '../mallgen/types';
 
@@ -193,6 +195,8 @@ export interface OwnSnapshot {
   state: MoveState;
   status: StatusView;
   combat: CombatView;
+  /** Phase 8: opening a sealed box or the Server Room (server times, ms). */
+  hold: { kind: InteractTarget['kind']; startedAt: number; endsAt: number } | null;
 }
 
 /** Phase 5: a flying grenade, drone, disk, arrow or samsa. */
@@ -210,7 +214,8 @@ export interface ProjectileView {
 /** Phase 5: a lasting area: a slowing puddle (Memory Leak) or a smoke cloud. */
 export interface ZoneView {
   id: number;
-  k: 'leak' | 'smoke';
+  /** soap = the Janitor's puddles (Phase 8). */
+  k: 'leak' | 'smoke' | 'soap';
   x: number;
   y: number;
   z: number;
@@ -253,7 +258,7 @@ export interface SnapshotPayload {
  * Phase 6: one robot in a snapshot, as a plain array to keep snapshots small
  * (30 robots × 20 snapshots/s adds up):
  * [id, kind (index in ROBOT_KINDS), x, y, z, yaw, hp, maxHp, state (ROBOT_STATE), extra].
- * `extra` is the mannequin's pose number; 0 for the others.
+ * `extra` is the mannequin's pose number or the Janitor's phase (1-3); 0 for the others.
  * For drones, y is the middle of the body (they fly); for the others, the feet.
  */
 export type RobotTuple = [
@@ -271,6 +276,30 @@ export type RobotTuple = [
 
 export interface MatchEndPayload {
   reason: 'time' | 'host' | 'empty';
+  /** Phase 8: everyone's match, best first (also players who left early). */
+  results: ResultRow[];
+}
+
+// -------------------------------------------------------------- mayhem ---
+
+/** C→S (Phase 8): I'm holding E on this box or door. */
+export type InteractPayload = InteractTarget;
+
+/** S→C: which boxes are open and whether the Server Room is. Sent on every change. */
+export interface MallStatePayload {
+  openedBoxes: number[];
+  serverRoomOpen: boolean;
+}
+
+/** S→C: the live scoreboard, best first. At most twice a second. */
+export interface ScoresPayload {
+  rows: ScoreRow[];
+}
+
+/** S→C: the mall PA. Shown as a big banner. */
+export interface AnnouncePayload {
+  text: string;
+  tone: 'info' | 'warning' | 'danger';
 }
 
 // ---------------------------------------------------------------- items ---
@@ -435,8 +464,14 @@ export type FxEvent =
   | { k: 'zap'; a: Vec3; b: Vec3; hit: boolean }
   /** Phase 6: a robot's melee attack (vacuum nibble, mannequin grab, mech slam). `id` = robot id. */
   | { k: 'rhit'; id: number; rk: string }
-  /** Phase 6: the Mall Cop Mech is about to charge. */
+  /** Phase 6: a robot is about to charge. */
   | { k: 'windup'; id: number }
+  /** Phase 8: the Janitor throws soap: it lands at `p` in `ms` and makes a puddle of radius `r`. */
+  | { k: 'soap'; id: number; p: Vec3; r: number; ms: number }
+  /** Phase 8: the Janitor enters its next phase. */
+  | { k: 'phase'; id: number; n: number }
+  /** Phase 8: someone ripped open a sealed box. */
+  | { k: 'unbox'; p: Vec3 }
   /** Phase 6: a robot was destroyed. */
   | { k: 'rdie'; p: Vec3; rk: string };
 
@@ -523,7 +558,9 @@ export type AdminCommand =
   | { command: 'luck' }
   /** Phase 6 test cheats: put a robot in front of you; turn all robots off/on, or clear them. */
   | { command: 'spawnRobot'; kind: RobotKind }
-  | { command: 'robots'; mode: 'on' | 'off' | 'clear' };
+  | { command: 'robots'; mode: 'on' | 'off' | 'clear' }
+  /** Phase 8 test cheat: the match ends in this many seconds. */
+  | { command: 'time'; seconds: number };
 
 // ---------------------------------------------------------------- misc ---
 
@@ -559,6 +596,9 @@ export interface ClientToServerEvents {
   useGadget: (payload: SlotPayload) => void;
   /** R: dump the heat of the weapon in your hand. */
   vent: () => void;
+  /** Phase 8: start / stop holding E on a sealed box or the Server Room door. */
+  interact: (payload: InteractPayload) => void;
+  stopInteract: () => void;
   /** Latency probe: the server acks with its clock (ms). */
   ping: (clientTime: number, ack: (serverTime: number) => void) => void;
 }
@@ -582,6 +622,9 @@ export interface ServerToClientEvents {
   feedback: (payload: FeedbackPayload) => void;
   killfeed: (payload: KillfeedPayload) => void;
   death: (payload: DeathPayload) => void;
+  mallState: (payload: MallStatePayload) => void;
+  scores: (payload: ScoresPayload) => void;
+  announce: (payload: AnnouncePayload) => void;
 }
 
 export type InterServerEvents = Record<string, never>;

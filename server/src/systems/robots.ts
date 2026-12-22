@@ -1,11 +1,17 @@
 import {
+  areaOf,
+  bossPhase,
+  canShareView,
   createMoveState,
   createRng,
   difficultyScale,
   getItemDef,
   inRobotFov,
   inViewCone,
+  INTERACT,
+  isBoss,
   LOOT_CONFIG,
+  makeItem,
   makePart,
   mechStoreOf,
   MOVEMENT,
@@ -40,10 +46,12 @@ import {
   type NavPoint,
   type RobotDef,
   type RobotKind,
+  type RobotPhaseDef,
+  type RobotSoapDef,
   type RobotStateName,
   type RobotTuple,
   type Rng,
-  type Store,
+  type Place,
 } from '@overclock/shared';
 import type { GamePlayer } from '../Game';
 import type { LootSystem } from './loot';
@@ -64,11 +72,13 @@ import type { LootSystem } from './loot';
  *     ▼
  *   return
  *
- * plus `stunned` (EMP), and for the Mech `windup` → `charge`.
+ * plus `stunned` (EMP), and for the bosses `windup` → `charge`.
  *
  * Kinds only change a few decisions: vacuums share a target with their
  * group, drones fly and keep their distance, mannequins only move while no
- * player is looking at them, the Mech guards its store and charges.
+ * player is looking at them, the Mech guards the warehouse and charges, and
+ * the Janitor (Phase 8) guards the Server Room keycard, throws soap puddles
+ * and fights harder in three phases.
  *
  * COST: a robot near a player thinks every tick (30/s). One 35-70 m away
  * thinks every 3rd tick, a far one every 10th tick (with a bigger time step,
@@ -80,8 +90,16 @@ import type { LootSystem } from './loot';
 const AI = ROBOT_AI;
 /** Robots farther than this from you are not in your snapshot. */
 export const ROBOT_INTEREST_RADIUS = 70;
-/** Most A* searches per tick (the rest wait a tick). */
-const PATHS_PER_TICK = 6;
+/**
+ * A* work per tick, in cells looked at (about 1.5 µs each). A short search is
+ * a few hundred cells, one across several floors a few thousand. When a tick
+ * has done its share, the other robots wait for the next one.
+ */
+const PATH_CELLS_PER_TICK = 4000;
+/** The longest single search. Farther than this isn't worth walking. */
+const PATH_CELLS_MAX = 8000;
+/** After "no way there", don't ask again for a while. */
+const NO_PATH_WAIT_MS = 4000;
 const SENSE_EVERY_MS = 100;
 const STUCK_CHECK_MS = 1500;
 const ARRIVE = 0.6;
@@ -131,6 +149,13 @@ export interface Robot {
   /** Mannequins: someone is looking at it, so it can't move. */
   watched: boolean;
   pose: number;
+  /** Bosses with phases: the highest phase reached in this fight (0-based). */
+  phase: number;
+  /** Soap that's in the air: where and when it lands. */
+  readonly soap: { at: number; x: number; y: number; z: number }[];
+  nextSoapAt: number;
+  /** Called in by the Janitor: doesn't come back. */
+  readonly summoned: boolean;
   stuck: { x: number; z: number; at: number; strikes: number };
   /** LOD: time saved up while skipping ticks. */
   pending: number;
@@ -150,6 +175,12 @@ export interface RobotHost {
   allPlayers(): Iterable<GamePlayer>;
   getPlayer(id: string): GamePlayer | undefined;
   newUid(): string;
+  /** Phase 8: is the Server Room still locked (then the Janitor drops the keycard)? */
+  readonly serverRoomOpen: boolean;
+  /** Phase 8: loot luck of a player (last place gets a little help). */
+  luckOf(id: string): number;
+  /** Phase 8: points for destroying a robot. */
+  robotKilled(killerId: string, kind: RobotKind): void;
 }
 
 /** What the robots need from Combat (hurting players, effects, line of sight). */
@@ -165,6 +196,8 @@ export interface RobotCombat {
   canSeeLine(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean;
   pushFx(event: FxEvent): void;
   robotDestroyed(robot: Robot, killerId: string | null, weapon: string, tier: number): void;
+  /** Phase 8: a soap puddle on the floor. */
+  soapPuddle(robot: Robot, soap: RobotSoapDef, x: number, y: number, z: number): void;
 }
 
 interface SpawnOrder {
@@ -185,11 +218,9 @@ export class RobotSystem {
   private readonly items: Rng;
   private spawnQueue: SpawnOrder[] = [];
   private nextPopulationCheck = 0;
-  private pathsThisTick = 0;
+  private pathCellsThisTick = 0;
   /** Off with the /robots off test cheat. */
   enabled = true;
-  /** Robot kills per player and kind (Phase 8 scoring will use these). */
-  readonly kills = new Map<string, Record<RobotKind, number>>();
   /** For tests and the F3 overlay: work done in the last tick. */
   readonly stats = { thinking: 0, skipped: 0, paths: 0, lastTickMs: 0 };
 
@@ -226,7 +257,9 @@ export class RobotSystem {
     const want = robotCounts(players, this.host.settings.difficulty);
     const have = this.countByKind();
     const queued = (kind: RobotKind) => this.spawnQueue.filter((o) => o.kind === kind).length;
-    const groups = new Set(this.robots.filter((r) => r.kind === 'vacuum').map((r) => r.group));
+    const groups = new Set(
+      this.robots.filter((r) => r.kind === 'vacuum' && !r.summoned).map((r) => r.group),
+    );
     for (const o of this.spawnQueue) if (o.kind === 'vacuum') groups.add(o.group);
     const room = () => ROBOT_POPULATION.maxRobots - this.robots.length - this.spawnQueue.length;
     for (let g = groups.size; g < want.vacuumGroups && room() > 0; g++) {
@@ -238,6 +271,7 @@ export class RobotSystem {
     topUp('drone', want.drones);
     topUp('mannequin', want.mannequins);
     topUp('mech', want.mechs);
+    topUp('janitor', want.janitors);
   }
 
   /** Test cheat: a robot right in front of a player. */
@@ -268,8 +302,8 @@ export class RobotSystem {
   }
 
   private countByKind(): Record<RobotKind, number> {
-    const counts = { vacuum: 0, drone: 0, mannequin: 0, mech: 0 };
-    for (const r of this.robots) counts[r.kind]++;
+    const counts = { vacuum: 0, drone: 0, mannequin: 0, mech: 0, janitor: 0 };
+    for (const r of this.robots) if (!r.summoned) counts[r.kind]++;
     return counts;
   }
 
@@ -290,12 +324,19 @@ export class RobotSystem {
     return home ? this.create(kind, home, -1) : null;
   }
 
-  private create(kind: RobotKind, at: NavPoint, group: number, home: NavPoint = at): Robot {
+  private create(
+    kind: RobotKind,
+    at: NavPoint,
+    group: number,
+    home: NavPoint = at,
+    summoned = false,
+  ): Robot {
     const def = ROBOT_DEFS[kind];
     const nav = this.host.nav;
     const y = nav.levelY(at.level) + (kind === 'drone' ? (def.flyHeight ?? 3) : 0);
     const move = createMoveState(at.x, y, at.z, this.rng.next() * Math.PI * 2);
-    const hp = robotMaxHp(kind, this.host.settings.difficulty);
+    const players = [...this.host.allPlayers()].length;
+    const hp = robotMaxHp(kind, this.host.settings.difficulty, players);
     const now = this.host.now;
     const robot: Robot = {
       id: this.nextId++,
@@ -327,6 +368,10 @@ export class RobotSystem {
       nextChargeAt: 0,
       watched: false,
       pose: Math.floor(this.rng.next() * 5),
+      phase: 0,
+      soap: [],
+      nextSoapAt: 0,
+      summoned,
       stuck: { x: at.x, z: at.z, at: now, strikes: 0 },
       pending: 0,
       tickCounter: Math.floor(this.rng.next() * 10),
@@ -337,10 +382,10 @@ export class RobotSystem {
   }
 
   /**
-   * Where a new robot lives. Vacuums and mannequins: inside a random store.
-   * Drones: the concourse of a floor. The Mech: the biggest store on the
-   * ground floor (the spec says "the warehouse"; that comes with the full mall
-   * in Phase 8). Never close to a player.
+   * Where a new robot lives. Vacuums and mannequins: inside a random store,
+   * or down in the parking and the warehouse. Drones: the concourse with the
+   * fewest drones. The Mech: the warehouse. The Janitor: its lair. Never close
+   * to a player.
    */
   private pickHome(kind: RobotKind): NavPoint | null {
     const nav = this.host.nav;
@@ -355,18 +400,26 @@ export class RobotSystem {
     for (let attempt = 0; attempt < 30; attempt++) {
       let point: NavPoint | null;
       if (kind === 'mech') {
-        point = this.storeCenter(mechStoreOf(layout));
+        point = this.centerOf(mechStoreOf(layout));
+      } else if (kind === 'janitor') {
+        point = this.centerOf(areaOf(layout, 'lair'));
       } else if (kind === 'drone') {
-        const level = this.droneCountOn(0) <= this.droneCountOn(1) ? 0 : 1;
+        let level = 0;
+        for (let f = 1; f < layout.floors; f++) {
+          if (this.droneCountOn(f) < this.droneCountOn(level)) level = f;
+        }
         point = this.concoursePoint(level);
       } else {
-        const stores = layout.stores;
-        const store = stores[Math.floor(this.rng.next() * stores.length)]!;
-        point = this.storePoint(store);
+        // The basement is big: about one in six lives down there.
+        const places: readonly Place[] =
+          this.rng.next() < 0.16
+            ? [areaOf(layout, 'parking'), areaOf(layout, 'warehouse')]
+            : layout.stores;
+        point = this.pointIn(places[Math.floor(this.rng.next() * places.length)]!);
       }
       if (!point) continue;
-      // The Mech always goes home, even with players near (it guards its store).
-      if (kind === 'mech' || farFromPlayers(point) || attempt > 25) return point;
+      // Bosses always go home, even with players near (they guard it).
+      if (isBoss(kind) || farFromPlayers(point) || attempt > 25) return point;
     }
     return null;
   }
@@ -375,7 +428,7 @@ export class RobotSystem {
     return this.robots.filter((r) => r.kind === 'drone' && r.home.level === level).length;
   }
 
-  private storeCenter(store: Store): NavPoint | null {
+  private centerOf(store: Place): NavPoint | null {
     const nav = this.host.nav;
     const cx = (store.minX + store.maxX) / 2;
     const cz = (store.minZ + store.maxZ) / 2;
@@ -383,7 +436,7 @@ export class RobotSystem {
     return node < 0 ? null : nav.pointOf(node);
   }
 
-  private storePoint(store: Store): NavPoint | null {
+  private pointIn(store: Place): NavPoint | null {
     const nav = this.host.nav;
     for (let i = 0; i < 20; i++) {
       const x = store.minX + 1 + this.rng.next() * (store.maxX - store.minX - 2);
@@ -424,7 +477,7 @@ export class RobotSystem {
   tick(dt: number): void {
     const started = performance.now();
     const now = this.host.now;
-    this.pathsThisTick = 0;
+    this.pathCellsThisTick = 0;
     this.stats.thinking = 0;
     this.stats.skipped = 0;
     this.stats.paths = 0;
@@ -515,7 +568,8 @@ export class RobotSystem {
         this.thinkDrone(r, dt);
         break;
       case 'mech':
-        this.thinkMech(r, dt);
+      case 'janitor':
+        this.thinkBoss(r, dt);
         break;
       default:
         this.thinkWalker(r, dt);
@@ -550,14 +604,14 @@ export class RobotSystem {
       if (!this.isValidTarget(p)) continue;
       const s = p.state;
       const d = Math.hypot(s.x - r.move.x, s.y - r.move.y, s.z - r.move.z);
-      if (d >= bestD || !this.canSeePlayer(r, p)) continue;
+      if (d >= bestD || this.leashBroken(r, p) || !this.canSeePlayer(r, p)) continue;
       best = p;
       bestD = d;
     }
     if (!best) return;
     if (r.targetId === best.id) return;
-    // Mech: only cares about intruders near its store.
-    if (r.kind === 'mech' && this.distToHome(best.state.x, best.state.z, r) > r.def.leash) return;
+    // Bosses only care about intruders near the place they guard.
+    if (isBoss(r.kind) && this.distToHome(best.state.x, best.state.z, r) > r.def.leash) return;
     this.acquire(r, best);
     if (r.kind === 'drone') this.raiseAlarm(r, best);
   }
@@ -633,7 +687,8 @@ export class RobotSystem {
       const hear = radius * r.def.hearing;
       if (Math.abs(y - r.move.y) > 6 && r.kind !== 'drone') continue;
       if (Math.hypot(x - r.move.x, z - r.move.z) > hear) continue;
-      if (r.kind === 'mech' && this.distToHome(x, z, r) > r.def.leash) continue;
+      if (isBoss(r.kind) && this.host.nav.levelOf(y) !== r.home.level) continue;
+      if (isBoss(r.kind) && this.distToHome(x, z, r) > r.def.leash) continue;
       this.investigatePoint(r, x, y, z);
     }
   }
@@ -656,7 +711,7 @@ export class RobotSystem {
     }
   }
 
-  /** A drone saw you: siren, and every robot within 26 m comes to that spot. */
+  /** A drone saw you: siren, and every robot within 26 m on that floor comes to that spot. */
   private raiseAlarm(drone: Robot, p: GamePlayer): void {
     const s = p.state;
     this.combat.pushFx({ k: 'alarm', p: [r2(drone.move.x), r2(drone.move.y), r2(drone.move.z)] });
@@ -664,7 +719,8 @@ export class RobotSystem {
     for (const r of this.robots) {
       if (r === drone || r.hp <= 0 || r.targetId) continue;
       if (Math.hypot(r.move.x - s.x, r.move.z - s.z) > radius) continue;
-      if (r.kind === 'mech' && this.distToHome(s.x, s.z, r) > r.def.leash) continue;
+      if (this.robotLevel(r) !== this.host.nav.levelOf(s.y)) continue;
+      if (isBoss(r.kind) && this.distToHome(s.x, s.z, r) > r.def.leash) continue;
       this.investigatePoint(r, s.x, s.y, s.z);
     }
   }
@@ -710,11 +766,17 @@ export class RobotSystem {
     this.wander(r, dt, speedWalk, speedChase);
   }
 
-  /** The Mech: walks slowly, slams up close, charges from a distance. */
-  private thinkMech(r: Robot, dt: number): void {
+  /**
+   * The bosses: walk slowly, slam up close, charge from a distance. The
+   * Janitor also throws soap and gets faster in every phase.
+   */
+  private thinkBoss(r: Robot, dt: number): void {
     const now = this.host.now;
     const def = r.def;
     const ch = def.charge!;
+    this.landSoap(r);
+    const phase = this.updatePhase(r);
+    const pace = (phase?.speed ?? 1) * this.scale.speed;
     if (r.charge) {
       this.stepCharge(r, dt);
       return;
@@ -723,6 +785,7 @@ export class RobotSystem {
     // No one around for a while: it repairs itself back to full.
     if (!target && now - r.lastDamagedAt > 10_000 && r.hp < r.maxHp) {
       r.hp = Math.min(r.maxHp, r.hp + r.maxHp * 0.05 * dt);
+      if (r.hp >= r.maxHp) r.phase = 0; // the fight starts over
     }
     if (target) {
       if (this.reacting(r)) {
@@ -740,11 +803,15 @@ export class RobotSystem {
           this.setState(r, 'attack');
           this.face(r, s.x, s.z, dt);
           this.stepGround(r, null, 0, dt);
-          this.mechSlam(r);
+          this.slam(r, phase?.rate ?? 1);
           return;
         }
         const sees = r.lastSeen !== null && now - r.lastSeen.at < 300;
-        if (sees && now >= r.nextChargeAt && d >= ch.minRange && d <= ch.maxRange) {
+        if (sees && def.soap && now >= r.nextSoapAt && d <= def.soap.range) {
+          this.throwSoap(r, def.soap, phase, target);
+        }
+        const mayCharge = phase?.charge ?? true;
+        if (mayCharge && sees && now >= r.nextChargeAt && d >= ch.minRange && d <= ch.maxRange) {
           // Wind up: stop, flash, then charge in a straight line.
           r.charge = {
             phase: 'windup',
@@ -759,11 +826,85 @@ export class RobotSystem {
         }
         this.setState(r, 'chase');
         const goal = this.chaseGoal(r, target);
-        this.stepGround(r, this.followPath(r, goal), def.chaseSpeed * this.scale.speed, dt);
+        this.stepGround(r, this.followPath(r, goal), def.chaseSpeed * pace, dt);
         return;
       }
     }
-    this.wander(r, dt, def.walkSpeed * this.scale.speed, def.chaseSpeed * this.scale.speed);
+    this.wander(r, dt, def.walkSpeed * pace, def.chaseSpeed * pace);
+  }
+
+  /** Less health = the next phase: an announcement, faster attacks, and helpers. */
+  private updatePhase(r: Robot): RobotPhaseDef | null {
+    const phases = r.def.phases;
+    if (!phases) return null;
+    const reached = bossPhase(r.def, r.hp / r.maxHp);
+    if (reached > r.phase) {
+      r.phase = reached;
+      this.combat.pushFx({ k: 'phase', id: r.id, n: reached + 1 });
+      r.nextSoapAt = 0;
+      this.callVacuums(r, phases[reached]!.summon);
+    }
+    return phases[r.phase]!;
+  }
+
+  /** The Janitor's little helpers: vacuums that go straight for whoever it's fighting. */
+  private callVacuums(r: Robot, count: number): void {
+    const level = this.robotLevel(r);
+    const here: NavPoint = { x: r.move.x, z: r.move.z, level };
+    const group = this.nextGroup++;
+    for (let i = 0; i < count && this.robots.length < ROBOT_POPULATION.maxRobots + 8; i++) {
+      const p = this.host.nav.randomPoint(this.rng, level, here, 4) ?? here;
+      const v = this.create('vacuum', p, group, r.home, true);
+      v.targetId = r.targetId;
+      v.lastSeen = r.lastSeen;
+      v.noticedAt = this.host.now;
+      this.setState(v, r.targetId ? 'chase' : 'idle');
+    }
+  }
+
+  /**
+   * Throws soap: the first one where you're about to be, the others around
+   * you. It lands after a moment, so watch the floor and step aside.
+   */
+  private throwSoap(
+    r: Robot,
+    soap: RobotSoapDef,
+    phase: RobotPhaseDef | null,
+    target: GamePlayer,
+  ): void {
+    const now = this.host.now;
+    r.nextSoapAt = now + (soap.cooldown * 1000) / (phase?.rate ?? 1);
+    const s = target.state;
+    const level = this.robotLevel(r);
+    const y = this.host.nav.levelY(level);
+    const throws = phase?.soapThrows ?? 1;
+    for (let i = 0; i < throws; i++) {
+      const spread = i === 0 ? 0 : 2 + this.rng.next() * 3.5;
+      const angle = this.rng.next() * Math.PI * 2;
+      const x = s.x + s.vx * soap.throwSeconds * 0.6 + Math.cos(angle) * spread;
+      const z = s.z + s.vz * soap.throwSeconds * 0.6 + Math.sin(angle) * spread;
+      if (!this.host.nav.isWalkable(level, x, z)) continue;
+      const ms = soap.throwSeconds * 1000 + i * 120;
+      r.soap.push({ at: now + ms, x, y, z });
+      this.combat.pushFx({
+        k: 'soap',
+        id: r.id,
+        p: [r2(x), r2(y), r2(z)],
+        r: soap.radius,
+        ms,
+      });
+    }
+  }
+
+  private landSoap(r: Robot): void {
+    const soap = r.def.soap;
+    if (!soap || r.soap.length === 0) return;
+    for (let i = r.soap.length - 1; i >= 0; i--) {
+      const s = r.soap[i]!;
+      if (this.host.now < s.at) continue;
+      r.soap.splice(i, 1);
+      this.combat.soapPuddle(r, soap, s.x, s.y, s.z);
+    }
   }
 
   private stepCharge(r: Robot, dt: number): void {
@@ -991,12 +1132,12 @@ export class RobotSystem {
     ]);
   }
 
-  /** Mech slam: hits everyone in front of it, not just its target. */
-  private mechSlam(r: Robot): void {
+  /** A boss slam or mop sweep: hits everyone in front of it, not just its target. */
+  private slam(r: Robot, rate: number): void {
     const now = this.host.now;
     if (now < r.nextAttackAt) return;
     const a = r.def.attack;
-    r.nextAttackAt = now + 1000 / a.rate;
+    r.nextAttackAt = now + 1000 / (a.rate * rate);
     this.combat.pushFx({ k: 'rhit', id: r.id, rk: r.kind });
     for (const p of this.host.allPlayers()) {
       if (!this.isValidTarget(p)) continue;
@@ -1076,8 +1217,7 @@ export class RobotSystem {
     const attacker = attackerId ? this.host.getPlayer(attackerId) : undefined;
     if (attacker && this.isValidTarget(attacker) && r.targetId !== attacker.id) {
       if (!(
-        r.kind === 'mech' &&
-        this.distToHome(attacker.state.x, attacker.state.z, r) > r.def.leash * 1.5
+        isBoss(r.kind) && this.distToHome(attacker.state.x, attacker.state.z, r) > r.def.leash * 1.5
       )) {
         this.acquire(r, attacker);
         r.noticedAt = 0; // no reaction delay when you're shooting it
@@ -1103,18 +1243,18 @@ export class RobotSystem {
   private destroy(r: Robot, killerId: string | null, weapon: string, tier: number): void {
     const center = robotCenterY(r.kind, r.move.y);
     this.combat.pushFx({ k: 'rdie', p: [r2(r.move.x), r2(center), r2(r.move.z)], rk: r.kind });
-    this.dropParts(r);
-    this.queueRespawn(r);
-    if (killerId) {
-      const k = this.kills.get(killerId) ?? { vacuum: 0, drone: 0, mannequin: 0, mech: 0 };
-      k[r.kind]++;
-      this.kills.set(killerId, k);
+    this.dropParts(r, killerId ? this.host.luckOf(killerId) : 0);
+    if (r.kind === 'janitor' && !this.host.serverRoomOpen) {
+      const card = makeItem(INTERACT.KEYCARD, this.items, this.host.newUid());
+      if (card) this.host.loot.drop(card, r.move.x, r.move.y, r.move.z, this.host.now);
     }
+    this.queueRespawn(r);
+    if (killerId) this.host.robotKilled(killerId, r.kind);
     this.combat.robotDestroyed(r, killerId, weapon, tier);
   }
 
   private queueRespawn(r: Robot): void {
-    if (!this.enabled) return;
+    if (!this.enabled || r.summoned) return;
     const at = this.host.now + r.def.respawnSeconds * 1000;
     if (r.kind === 'vacuum') {
       // A group respawns when its last member is gone.
@@ -1126,14 +1266,14 @@ export class RobotSystem {
   }
 
   /** Robots are made of parts: they drop some when destroyed. Tougher robot = better parts. */
-  private dropParts(r: Robot): void {
+  private dropParts(r: Robot, luck: number): void {
     const drops = r.def.drops;
     if (this.rng.next() >= drops.chance) return;
     const [cMin, cMax] = drops.count;
     const count = cMin + Math.floor(this.rng.next() * (cMax - cMin + 1));
     const floorY = r.kind === 'drone' ? this.floorBelow(r.move.x, r.move.y, r.move.z) : r.move.y;
     for (let i = 0; i < count; i++) {
-      const item = this.rollDrop(r);
+      const item = this.rollDrop(r, luck);
       if (!item) continue;
       const a = (i / Math.max(1, count)) * Math.PI * 2 + this.rng.next();
       const dist = 0.4 + this.rng.next() * 0.5;
@@ -1147,10 +1287,12 @@ export class RobotSystem {
     }
   }
 
-  private rollDrop(r: Robot): ItemInstance | null {
+  private rollDrop(r: Robot, luck: number): ItemInstance | null {
     const drops = r.def.drops;
     const [tMin, tMax] = drops.tier;
-    let tier = tMin + Math.floor(this.rng.next() * (tMax - tMin + 1));
+    const roll = () => tMin + Math.floor(this.rng.next() * (tMax - tMin + 1));
+    let tier = roll();
+    if (luck > 0 && this.rng.next() < luck) tier = Math.max(tier, roll());
     if (drops.quantumChance !== undefined) tier = this.rng.next() < drops.quantumChance ? 5 : tMin;
     const zone = drops.zones[Math.floor(this.rng.next() * drops.zones.length)] as LootZoneId;
     const table = LOOT_CONFIG.zones[zone];
@@ -1190,6 +1332,9 @@ export class RobotSystem {
   }
 
   private leashBroken(r: Robot, target: GamePlayer): boolean {
+    // Nobody hunts through the whole building: one floor up or down at most.
+    const floorsAway = Math.abs(this.host.nav.levelOf(target.state.y) - r.home.level);
+    if (floorsAway > (isBoss(r.kind) ? 0 : 1)) return true;
     const away = this.distToHome(r.move.x, r.move.z, r);
     if (r.kind === 'drone') return away > r.def.leash;
     return away > r.def.leash && this.distToHome(target.state.x, target.state.z, r) > r.def.leash;
@@ -1246,14 +1391,17 @@ export class RobotSystem {
       r.pathGoal.level !== goal.level ||
       Math.hypot(r.pathGoal.x - goal.x, r.pathGoal.z - goal.z) > 1.5;
     if ((r.path.length === 0 || goalMoved) && now >= r.nextPathAt) {
-      if (this.pathsThisTick < PATHS_PER_TICK) {
-        this.pathsThisTick++;
+      if (this.pathCellsThisTick < PATH_CELLS_PER_TICK) {
         this.stats.paths++;
         r.nextPathAt = now + AI.repathSeconds * 1000;
         const from: NavPoint = { x: r.move.x, z: r.move.z, level };
-        r.path = nav.findPath(from, goal) ?? [];
+        r.path = nav.findPath(from, goal, PATH_CELLS_MAX) ?? [];
+        this.pathCellsThisTick += nav.lastExpansions;
         r.pathGoal = goal;
-        if (r.path.length === 0) return null;
+        if (r.path.length === 0) {
+          r.nextPathAt = now + NO_PATH_WAIT_MS;
+          return null;
+        }
       }
     }
     // Drop the waypoints we've reached.
@@ -1302,7 +1450,7 @@ export class RobotSystem {
   ): void {
     const m = r.move;
     const slow = r.slow ? 1 - r.slow.amount : 1;
-    const turnRate = r.kind === 'mech' ? 3.2 : r.kind === 'mannequin' ? 20 : 10;
+    const turnRate = isBoss(r.kind) ? 3.2 : r.kind === 'mannequin' ? 20 : 10;
     let moveZ = 0;
     if (straight) {
       moveZ = 1;
@@ -1417,6 +1565,7 @@ export class RobotSystem {
       if (r.hp <= 0) continue;
       const m = r.move;
       if ((m.x - x) ** 2 + (m.y - y) ** 2 + (m.z - z) ** 2 > R2) continue;
+      if (!canShareView(this.host.layout, { x, y, z }, m)) continue;
       out.push([
         r.id,
         ROBOT_KINDS.indexOf(r.kind),
@@ -1427,7 +1576,7 @@ export class RobotSystem {
         Math.ceil(r.hp),
         r.maxHp,
         ROBOT_STATE[r.state],
-        r.kind === 'mannequin' ? r.pose : 0,
+        r.kind === 'mannequin' ? r.pose : r.def.phases ? r.phase + 1 : 0,
       ]);
     }
     return out;

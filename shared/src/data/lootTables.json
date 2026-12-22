@@ -5,7 +5,10 @@
   "droppedItemLifetimeSeconds": 180,
   "special": {
     "chance": 0.01,
-    "items": { "golden_cable": 3, "cursed_usb": 2 }
+    "items": {
+      "golden_cable": 3,
+      "cursed_usb": 2
+    }
   },
   "golden": {
     "chance": 0.004,
@@ -31,7 +34,11 @@
         "tempered_glass": 4,
         "aluminum_frame": 4
       },
-      "food": { "chocolate_milk": 5, "protein_bar": 3, "kompot": 2 }
+      "food": {
+        "chocolate_milk": 5,
+        "protein_bar": 3,
+        "kompot": 2
+      }
     },
     "mobile": {
       "foodChance": 0.08,
@@ -47,7 +54,11 @@
         "capacitor": 6,
         "led_strip": 4
       },
-      "food": { "chocolate_milk": 5, "protein_bar": 3, "kompot": 2 }
+      "food": {
+        "chocolate_milk": 5,
+        "protein_bar": 3,
+        "kompot": 2
+      }
     },
     "solar": {
       "foodChance": 0.06,
@@ -63,7 +74,11 @@
         "copper_coil": 4,
         "power_bank": 4
       },
-      "food": { "chocolate_milk": 4, "ayran": 3, "kompot": 2 }
+      "food": {
+        "chocolate_milk": 4,
+        "ayran": 3,
+        "kompot": 2
+      }
     },
     "appliances": {
       "foodChance": 0.06,
@@ -79,7 +94,11 @@
         "cooling_fan": 6,
         "aluminum_frame": 4
       },
-      "food": { "chocolate_milk": 4, "ayran": 3, "halva": 2 }
+      "food": {
+        "chocolate_milk": 4,
+        "ayran": 3,
+        "halva": 2
+      }
     },
     "repair": {
       "foodChance": 0.06,
@@ -96,7 +115,11 @@
         "hdd": 5,
         "transformer": 4
       },
-      "food": { "chocolate_milk": 4, "green_tea": 2, "halva": 2 }
+      "food": {
+        "chocolate_milk": 4,
+        "green_tea": 2,
+        "halva": 2
+      }
     },
     "arcade": {
       "foodChance": 0.1,
@@ -110,7 +133,11 @@
         "gpu": 4,
         "cooling_fan": 6
       },
-      "food": { "chocolate_milk": 5, "kompot": 3, "navvot": 1 }
+      "food": {
+        "chocolate_milk": 5,
+        "kompot": 3,
+        "navvot": 1
+      }
     },
     "audio": {
       "foodChance": 0.06,
@@ -124,7 +151,11 @@
         "circuit_board": 6,
         "psu": 4
       },
-      "food": { "chocolate_milk": 4, "green_tea": 2, "kompot": 2 }
+      "food": {
+        "chocolate_milk": 4,
+        "green_tea": 2,
+        "kompot": 2
+      }
     },
     "drones": {
       "foodChance": 0.06,
@@ -140,11 +171,19 @@
         "electric_motor": 6,
         "antenna": 6
       },
-      "food": { "chocolate_milk": 4, "protein_bar": 3, "kompot": 2 }
+      "food": {
+        "chocolate_milk": 4,
+        "protein_bar": 3,
+        "kompot": 2
+      }
     },
     "supermarket": {
       "foodChance": 0.85,
-      "parts": { "battery_cell": 6, "power_bank": 4, "led_strip": 2 },
+      "parts": {
+        "battery_cell": 6,
+        "power_bank": 4,
+        "led_strip": 2
+      },
       "food": {
         "chocolate_milk": 30,
         "protein_bar": 18,
@@ -158,7 +197,97 @@
     "foodcourt": {
       "foodChance": 1,
       "parts": {},
-      "food": { "samsa": 30, "non": 25, "lagman": 14, "shashlik": 12, "green_tea": 13, "plov": 6 }
+      "food": {
+        "samsa": 30,
+        "non": 25,
+        "lagman": 14,
+        "shashlik": 12,
+        "green_tea": 13,
+        "plov": 6
+      }
+    },
+    "tandoor": {
+      "foodChance": 1,
+      "parts": {},
+      "food": {
+        "samsa": 55,
+        "non": 45
+      }
+    },
+    "kazan": {
+      "foodChance": 1,
+      "parts": {},
+      "food": {
+        "plov": 1
+      }
+    },
+    "grill": {
+      "foodChance": 1,
+      "parts": {},
+      "food": {
+        "shashlik": 1
+      }
+    },
+    "noodles": {
+      "foodChance": 1,
+      "parts": {},
+      "food": {
+        "lagman": 1
+      }
+    },
+    "chaikhana": {
+      "foodChance": 1,
+      "parts": {},
+      "food": {
+        "green_tea": 60,
+        "navvot": 20,
+        "halva": 20
+      }
+    },
+    "warehouse": {
+      "foodChance": 0.05,
+      "luck": 0.6,
+      "parts": {
+        "gpu": 8,
+        "cpu": 8,
+        "motherboard": 6,
+        "psu": 8,
+        "liquid_cooler": 6,
+        "tempered_glass": 6,
+        "carbon_sheet": 8,
+        "supercapacitor": 8,
+        "deep_cycle_battery": 8,
+        "compressor": 6,
+        "transformer": 8,
+        "subwoofer": 5,
+        "electric_motor": 7,
+        "mppt_module": 5,
+        "fpga_board": 6,
+        "pv_panel": 6,
+        "case_panel": 5,
+        "aluminum_frame": 5
+      },
+      "food": {
+        "chocolate_milk": 5,
+        "protein_bar": 4
+      }
+    },
+    "serverroom": {
+      "foodChance": 0,
+      "luck": 0.9,
+      "minTier": 4,
+      "parts": {
+        "gpu": 10,
+        "cpu": 10,
+        "ram_stick": 8,
+        "ssd": 8,
+        "quantum_chip": 14,
+        "fpga_board": 10,
+        "supercapacitor": 8,
+        "liquid_cooler": 7,
+        "mppt_module": 5
+      },
+      "food": {}
     }
   }
 }

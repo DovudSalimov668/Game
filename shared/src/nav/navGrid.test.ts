@@ -19,6 +19,10 @@ function tinyMall(): { layout: MallLayout; world: CollisionWorld } {
     depth: 10,
     floorHeight: 5,
     floors: 1,
+    minFloor: 0,
+    stairs: [],
+    elevators: [],
+    secretDoor: { floor: 0, minX: 90, minY: 0, minZ: 90, maxX: 91, maxY: 1, maxZ: 91 },
     ramps: [],
   } as unknown as MallLayout;
   return { layout, world: new CollisionWorld([floor, wall]) };

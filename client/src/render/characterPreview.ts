@@ -10,9 +10,9 @@ import {
   PerspectiveCamera,
   RingGeometry,
   Scene,
-  Vector2,
   type WebGLRenderer,
 } from 'three';
+import { renderToCanvas } from './canvasStage';
 import { CharacterModel } from './characterModel';
 
 /** Moves you can try on in the customizer. */
@@ -27,21 +27,14 @@ const JUMP_SPEED = 2.7;
 const GRAVITY = 12;
 
 /**
- * The rotating character in the lobby (spec 10.3), shown on normal 2D canvases.
- *
- * Why not simply a second WebGLRenderer? Every WebGL context costs memory and
- * would need its own copy of every shape and texture. Instead we draw the
- * character with the game's renderer into the bottom-left corner of the main
- * canvas, copy those pixels to the preview canvas with drawImage(), and then the
- * mall is drawn over the corner as usual. You never see the detour, because the
- * browser only shows a canvas once the whole frame's code has finished.
+ * The rotating character in the lobby (spec 10.3), shown on a normal 2D canvas
+ * (canvasStage.ts explains how).
  */
 export class CharacterPreview {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(28, 1, 0.1, 20);
   private readonly ring: Mesh<RingGeometry, MeshBasicMaterial>;
   private readonly model: CharacterModel;
-  private readonly size = new Vector2();
   private canvas: HTMLCanvasElement | null = null;
   private angle = 0.45;
   private sinceDrag = RESUME_AFTER_S;
@@ -144,43 +137,6 @@ export class CharacterPreview {
     if (!canvas || canvas.clientWidth === 0 || canvas.clientHeight === 0) return;
     this.animate(dt);
 
-    // Never larger than the main canvas: that's where the pixels come from.
-    renderer.getSize(this.size);
-    const width = Math.min(canvas.clientWidth, this.size.x);
-    const height = Math.min(canvas.clientHeight, this.size.y);
-    const ratio = renderer.getPixelRatio();
-    const pixelWidth = Math.floor(width * ratio);
-    const pixelHeight = Math.floor(height * ratio);
-    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
-    }
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-
-    // The scissor limits drawing AND clearing to our corner.
-    renderer.setViewport(0, 0, width, height);
-    renderer.setScissor(0, 0, width, height);
-    renderer.setScissorTest(true);
-    renderer.render(this.scene, this.camera);
-    renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, this.size.x, this.size.y);
-
-    // WebGL counts rows from the bottom, images from the top: our corner is at
-    // the end of the source image.
-    const source = renderer.domElement;
-    canvas
-      .getContext('2d')
-      ?.drawImage(
-        source,
-        0,
-        source.height - pixelHeight,
-        pixelWidth,
-        pixelHeight,
-        0,
-        0,
-        pixelWidth,
-        pixelHeight,
-      );
+    renderToCanvas(renderer, this.scene, this.camera, canvas);
   }
 }

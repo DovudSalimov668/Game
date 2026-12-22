@@ -49,6 +49,9 @@
       </div>
       <div id="hud-connection" class="pill pill-connecting">● connecting…</div>
       <div id="hud-timer" class="timer" hidden>10:00</div>
+      <!-- Phase 8: your place and points, and the mall PA. -->
+      <div id="hud-score" class="score-line" hidden></div>
+      <div id="hud-announce" class="pa" role="status" hidden></div>
       <div id="hud-floor" class="floor-label">Ground floor</div>
       <div id="hud-stamina" class="stamina hidden"><div id="hud-stamina-fill"></div></div>
       <div id="hud-toasts"></div>
@@ -59,6 +62,7 @@
         <div id="hud-aim-info" class="aim-info"></div>
       </div>
       <div id="hud-bench" class="aim bench" hidden><kbd>F</kbd> <span>Fusion Workbench</span></div>
+      <div id="hud-hold" class="aim hold" hidden><kbd>E</kbd> <span></span></div>
       <div id="hud-use" class="use" hidden>
         <div id="hud-use-label"></div>
         <div class="bar"><div id="hud-use-fill"></div></div>
@@ -250,6 +254,50 @@
       </div>
     </div>
 
+    <!-- Phase 8: the live scoreboard (hold ` or Shift+Tab). -->
+    <div id="scoreboard" hidden>
+      <div class="scoreboard-card">
+        <h2>Mall Mayhem</h2>
+        <table>
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th class="name">Player</th>
+              <th class="num">Points</th>
+              <th class="num">Kills</th>
+              <th class="num">Deaths</th>
+              <th class="num">Robots</th>
+              <th class="num">Fused</th>
+            </tr>
+          </thead>
+          <tbody id="scoreboard-body"></tbody>
+        </table>
+        <p class="hint">
+          Knock-out 100 (+50 for ending a streak of 3) · robots 10 to 150 · fusion 5 + rarity ·
+          jackpot 200
+        </p>
+      </div>
+    </div>
+
+    <!-- Phase 8: results after a match. -->
+    <div id="results" role="dialog" aria-labelledby="results-title" hidden>
+      <div class="results-card">
+        <h1 id="results-title"></h1>
+        <canvas id="results-podium" class="results-podium"></canvas>
+        <div class="results-scroll">
+          <table>
+            <thead>
+              <tr id="results-head"></tr>
+            </thead>
+            <tbody id="results-body"></tbody>
+          </table>
+        </div>
+        <h2 id="results-items-title">Best fusions</h2>
+        <ul id="results-items" class="results-items"></ul>
+        <button id="results-close" class="btn primary" type="button">Back to the lobby</button>
+      </div>
+    </div>
+
     <!-- Chat (bottom-left). -->
     <div id="chat">
       <ol id="chat-log"></ol>
@@ -265,7 +313,7 @@
     <div id="play-prompt" hidden>
       <div class="card">
         <h1>OVERCLOCK MALL</h1>
-        <p class="tagline">Phase 7 · character customization</p>
+        <p class="tagline">Phase 8 · Mall Mayhem</p>
         <button id="play-button" type="button">Click to play</button>
         <p id="play-message" class="message"></p>
         <table class="controls">
@@ -292,7 +340,7 @@
             </tr>
             <tr>
               <td><kbd>E</kbd></td>
-              <td>Pick up the item you look at</td>
+              <td>Pick up · hold: open a sealed box</td>
             </tr>
             <tr>
               <td><kbd>Left mouse</kbd></td>
@@ -341,6 +389,10 @@
             <tr>
               <td><kbd>V</kbd></td>
               <td>First / third person</td>
+            </tr>
+            <tr>
+              <td><kbd>`</kbd> or <kbd>Shift</kbd>+<kbd>Tab</kbd></td>
+              <td>Scoreboard (hold)</td>
             </tr>
             <tr>
               <td><kbd>Enter</kbd></td>

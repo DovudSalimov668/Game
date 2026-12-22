@@ -13,6 +13,8 @@ export interface Ramp extends Rect {
   readonly axis: 'x' | 'z';
   /** +1: height grows as the coordinate grows. -1: height grows as it shrinks. */
   readonly ascending: 1 | -1;
+  /** Phase 8: how it's drawn, and how robots use it. Default: escalator. */
+  readonly kind?: 'escalator' | 'stairs';
 }
 
 /** Height of the ramp surface at (x, z). Only meaningful inside the ramp's rectangle. */
@@ -38,6 +40,11 @@ export function rampHeightAt(ramp: Ramp, x: number, z: number): number {
 export class CollisionWorld {
   readonly boxes: readonly Box[];
   readonly ramps: readonly Ramp[];
+  /**
+   * Phase 8: the moment (server clock, ms) the moving parts are looked at.
+   * A plain CollisionWorld has none; MallWorld has elevators and doors.
+   */
+  time = 0;
   private readonly cellSize: number;
   private readonly cells = new Map<number, number[]>();
   /** stamp[i] === queryId means box i was already returned by the current query. */
@@ -56,6 +63,14 @@ export class CollisionWorld {
         else this.cells.set(key, [index]);
       });
     });
+  }
+
+  /**
+   * Phase 8: the height of a moving platform someone at (x, y, z) stands on,
+   * or null. A plain world has none; MallWorld answers for its elevators.
+   */
+  carry(_x: number, _y: number, _z: number): number | null {
+    return null;
   }
 
   /** Fills `out` with every box whose X/Z footprint may touch `area`. Returns `out`. */

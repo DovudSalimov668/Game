@@ -2,9 +2,15 @@ import './style.css';
 import {
   buildCollisionWorld,
   DEFAULT_APPEARANCE,
+  elevatorState,
   eyeHeight,
   FISTS_ID,
-  mechStoreOf,
+  floorLabel,
+  floorOf,
+  INTERACT,
+  nearestInteractable,
+  placeAt,
+  ROBOT_DEFS,
   ROBOT_KINDS,
   weaponBehavior,
   type FxEvent,
@@ -17,13 +23,15 @@ import {
   WORKBENCH_LEAVE_RANGE,
   distanceToWorkbench,
   type Workbench,
-  type CollisionWorld,
   type InputCommand,
+  type InteractTarget,
   type InventoryPayload,
   type LobbyState,
   type MallLayout,
+  type MallWorld,
   type MatchStartPayload,
   type MoveInput,
+  type OwnSnapshot,
   type SnapshotPayload,
   type StatusView,
   type CombatView,
@@ -44,11 +52,14 @@ import { RobotsView } from './render/robots';
 import { ViewModel } from './render/viewModel';
 import { ItemIcons } from './render/itemIcons';
 import { buildMallView, type MallView } from './render/mallBuilder';
+import { MovingParts } from './render/movingParts';
 import { NameTag } from './render/nameTag';
+import { PodiumView } from './render/podiumView';
 import { createSceneSetup } from './render/sceneSetup';
 import { Sfx } from './render/sfx';
 import { WorkbenchFx } from './render/workbenchFx';
 import { WorldItemsView } from './render/worldItems';
+import { TELEPORT_HELP, teleportTarget } from './teleportTargets';
 import { ChatBox } from './ui/chat';
 import { CollectionLog } from './ui/collectionLog';
 import { CombatHud } from './ui/combatHud';
@@ -59,6 +70,7 @@ import { createHud } from './ui/hud';
 import { FusionPanel } from './ui/fusionPanel';
 import { InventoryPanel } from './ui/inventory';
 import { LobbyScreen } from './ui/lobby';
+import { MayhemHud, ResultsScreen } from './ui/mayhem';
 import { StatusHud } from './ui/statusHud';
 
 // Entry point. Two modes:
@@ -68,6 +80,8 @@ import { StatusHud } from './ui/statusHud';
 //    on the shelves, the backpack (Tab), the hotbar (1-5) and food buffs.
 //    Phase 4 adds the Fusion Workbenches (F) and the collection log (J).
 //    Phase 7 adds your own character, designed in the lobby.
+//    Phase 8 adds the full mall (elevators, basement, sealed boxes) and the
+//    Mall Mayhem rules: scores, the PA and the results screen.
 
 const STEP = 1 / MOVEMENT.STEP_HZ;
 const STEPS_PER_SEND = 2; // 60 Hz steps, sent in pairs = 30 messages/s (spec 5.2)
@@ -98,8 +112,12 @@ viewModel.setAppearance(profile.appearance);
 
 interface LoadedMall {
   layout: MallLayout;
-  world: CollisionWorld;
+  world: MallWorld;
   view: MallView;
+  /** Phase 8: elevators, doors and box lids. */
+  moving: MovingParts;
+  /** Sealed boxes that are open right now (from the server). */
+  opened: Set<number>;
 }
 let mall: LoadedMall | null = null;
 
@@ -107,12 +125,19 @@ let mall: LoadedMall | null = null;
 function ensureMall(seed: string): LoadedMall {
   if (mall?.layout.seed === seed) return mall;
   if (mall) {
-    view.scene.remove(mall.view.root);
+    view.scene.remove(mall.view.root, mall.moving.root);
     mall.view.dispose();
+    mall.moving.dispose();
   }
   const layout = generateMall(seed);
-  mall = { layout, world: buildCollisionWorld(layout), view: buildMallView(layout) };
-  view.scene.add(mall.view.root);
+  mall = {
+    layout,
+    world: buildCollisionWorld(layout),
+    view: buildMallView(layout),
+    moving: new MovingParts(layout),
+    opened: new Set(),
+  };
+  view.scene.add(mall.view.root, mall.moving.root);
   view.placeLights(layout);
   return mall;
 }
@@ -166,6 +191,11 @@ interface Match {
   wasDead: boolean;
   /** Phase 6: the robots near you. */
   robots: RobotsView;
+  /** Phase 8: the box or door you're standing at, and what you're opening now. */
+  near: InteractTarget | null;
+  hold: OwnSnapshot['hold'];
+  /** E is down on `near`. */
+  holding: boolean;
 }
 let match: Match | null = null;
 let inventory: InventoryPayload = { items: [], weight: 0, maxWeight: 30, equipment: {} };
@@ -207,6 +237,23 @@ const lobbyScreen = new LobbyScreen(profile.name, profile.color, {
   onJoin: () => net.joinMatch(),
 });
 lobbyScreen.show(true);
+
+// ------------------------------------------- Mall Mayhem (Phase 8) --
+
+const mayhem = new MayhemHud((id) => nameOf(id));
+const podium = new PodiumView(view.renderer);
+const results = new ResultsScreen(() => podium.clear());
+const holdPrompt = byId('hud-hold');
+
+/** E pressed or released on a sealed box or the secret door. */
+function setHolding(holding: boolean): void {
+  if (!match || match.holding === holding) return;
+  match.holding = holding;
+  if (holding && match.near) net.interact(match.near);
+  else net.stopInteract();
+}
+
+const hasKeycard = () => inventory.items.some((i) => i.defId === INTERACT.KEYCARD);
 
 // ----------------------------------------------- character (Phase 7) --
 
@@ -358,6 +405,15 @@ function playFxSound(e: FxEvent): void {
     case 'zap':
       sfx.taser(at(e.a));
       break;
+    case 'soap':
+      sfx.soap(at(e.p));
+      break;
+    case 'unbox':
+      sfx.unbox(at(e.p));
+      break;
+    case 'phase':
+      sfx.bossPhase(0.9);
+      break;
     case 'rdie':
       sfx.robotDown(e.rk, at(e.p));
       break;
@@ -437,42 +493,22 @@ function handleChatInput(text: string): void {
         net.admin({ command: 'tp', x: coords[0]!, y: coords[1]!, z: coords[2]! });
         break;
       }
-      const where = argument;
-      if (where === 'workbench' || where === 'bench') {
-        const benches = mall?.layout.workbenches ?? [];
-        const s = match?.predictor.state;
-        const bench = [...benches].sort(
-          (a, b) =>
-            (s ? Math.hypot(a.x - s.x, a.y - s.y, a.z - s.z) : 0) -
-            (s ? Math.hypot(b.x - s.x, b.y - s.y, b.z - s.z) : 0),
-        )[0];
-        if (!bench) break;
-        const z = bench.z > 0 ? bench.minZ - 0.7 : bench.maxZ + 0.7;
-        net.admin({ command: 'tp', x: bench.x, y: bench.minY, z });
-        if (match) input.setLook(bench.z > 0 ? Math.PI : 0, -0.35);
+      const from = match?.predictor.state;
+      const target = mall && from ? teleportTarget(mall.layout, argument, from) : null;
+      if (!target) {
+        chat.info(`Usage: /tp ${TELEPORT_HELP}.`);
         break;
       }
-      const stores = mall?.layout.stores ?? [];
-      const myFloor = match ? Math.round(match.predictor.state.y / 5) : 0;
-      // Phase 6: /tp mech = the Mall Cop Mech's store.
-      const mechStore = mall && where === 'mech' ? mechStoreOf(mall.layout) : null;
-      const matches = mechStore
-        ? [mechStore]
-        : stores.filter((st) => st.name.toLowerCase().includes(where) || st.zone.includes(where));
-      matches.sort((a, b) => Math.abs(a.floor - myFloor) - Math.abs(b.floor - myFloor));
-      const store = where ? matches[0] : undefined;
-      if (!store) {
-        const zones = [...new Set(stores.map((st) => st.zone))].join(', ');
-        chat.info(`Usage: /tp <store name or type>. Types: ${zones}.`);
-        break;
-      }
-      // Just inside the door, in the aisle that leads straight back.
-      const inward = store.side === 'north' ? 1 : -1;
-      const frontZ = store.side === 'north' ? store.minZ : store.maxZ;
-      const x = (store.doorMinX + store.doorMaxX) / 2;
-      net.admin({ command: 'tp', x, y: store.floor * 5, z: frontZ + inward * 4 });
-      if (match) input.setLook(store.side === 'north' ? Math.PI : 0, -0.15);
-      chat.info(`Teleporting to ${store.name}…`);
+      net.admin({ command: 'tp', x: target.x, y: target.y, z: target.z });
+      input.setLook(target.yaw, target.pitch);
+      chat.info(`Teleporting to ${target.label}…`);
+      break;
+    }
+    case 'time': {
+      // /time 65 -> the mall closes in 65 seconds (test cheat).
+      const seconds = Number(rest[0]);
+      if (seconds >= 5) net.admin({ command: 'time', seconds: Math.min(3600, seconds) });
+      else chat.info('Usage: /time 65 (seconds until the mall closes)');
       break;
     }
     case 'hurt': {
@@ -509,7 +545,7 @@ function handleChatInput(text: string): void {
     default:
       chat.info(
         'Host commands: /end = end the match, /kick Name = remove a player. ' +
-          'Test cheats (dev mode only): /give item [tier] [count] (also fused gear: /give beam_rifle 4), /hurt 30, /tp storeType (or /tp x y z), /tp workbench, /tp mech, /luck = next fusion is a jackpot, /spawn vacuum|drone|mannequin|mech, /robots off|on|clear.',
+          'Test cheats (dev mode only): /give item [tier] [count] (also fused gear: /give beam_rifle 4), /hurt 30, /tp storeType | foodcourt | warehouse | janitor | server | box | elevator | workbench | x y z, /luck = next fusion is a jackpot, /spawn vacuum|drone|mannequin|mech|janitor, /robots off|on|clear, /time 65.',
       );
   }
 }
@@ -530,8 +566,13 @@ const net = new NetClient(profile, {
   onMatchStart: (start) => enterMatch(start),
   onSnapshot: (snapshot) => applySnapshot(snapshot),
   onMatchEnd(end) {
+    const played = match !== null;
     leaveMatch();
-    hud.toast(end.reason === 'time' ? 'The mall is closing! Match over.' : 'Match over.');
+    // Only for people who played, and not for an empty match.
+    if (!played || end.results.length === 0) return;
+    results.show(end.results, myId);
+    podium.show(end.results);
+    sfx.fanfare();
   },
   onChat: (message) => chat.add(message),
   onNotice: (notice) => hud.toast(notice.message),
@@ -578,7 +619,12 @@ const net = new NetClient(profile, {
     for (const e of payload.events) {
       playFxSound(e);
       if (e.k === 'rhit') match.robots.attack(e.id);
-      else if (e.k === 'windup') match.robots.windup(e.id);
+      else if (e.k === 'soap') match.robots.threwSoap(e.id);
+      else if (e.k === 'phase') {
+        const phase = ROBOT_DEFS.janitor.phases?.[e.n - 1];
+        if (match.robots.positionOf(e.id) && phase)
+          mayhem.announce({ text: `The Janitor: "${phase.name}!"`, tone: 'danger' });
+      } else if (e.k === 'windup') match.robots.windup(e.id);
       else if (e.k === 'rdie') match.robots.destroyedNear(e.p[0], e.p[1], e.p[2]);
       if (e.k === 'shot' || e.k === 'swing') {
         if (e.id === myId) {
@@ -608,6 +654,17 @@ const net = new NetClient(profile, {
     sfx.death();
     closePanels(false);
   },
+  onMallState(payload) {
+    if (!mall) return;
+    if (payload.serverRoomOpen && !mall.world.serverRoomOpen && match) sfx.secretDoor();
+    mall.world.serverRoomOpen = payload.serverRoomOpen;
+    mall.opened = new Set(payload.openedBoxes);
+  },
+  onScores: (payload) => mayhem.setScores(payload.rows, myId),
+  onAnnounce(payload) {
+    mayhem.announce(payload);
+    sfx.announce(payload.tone !== 'info');
+  },
 });
 
 function refreshPill(): void {
@@ -628,6 +685,7 @@ function applyLobby(state: LobbyState): void {
   if (!match) ensureMall(state.settings.seed);
   // Names and colors can change in the lobby; keep tags in sync.
   if (match) {
+    match.endsAt = state.matchEndsAt ?? match.endsAt; // the /time cheat moves it
     for (const [id, remote] of match.remotes) {
       const info = nameOf(id);
       if (info) {
@@ -641,7 +699,11 @@ function applyLobby(state: LobbyState): void {
 function enterMatch(start: MatchStartPayload): void {
   if (match) leaveMatch();
   customizer.close();
+  results.hide();
+  podium.clear();
   ensureMall(start.seed);
+  mall!.opened = new Set();
+  mall!.world.serverRoomOpen = false;
   const localModel = new CharacterModel(profile.appearance);
   localModel.root.visible = false;
   view.scene.add(localModel.root);
@@ -679,7 +741,11 @@ function enterMatch(start: MatchStartPayload): void {
     weapon: 0,
     wasDead: false,
     robots,
+    near: null,
+    hold: null,
+    holding: false,
   };
+  mayhem.reset();
   combatHud.reset();
   input.setLook(start.spawn.yaw, 0);
   lobbyScreen.show(false);
@@ -706,6 +772,12 @@ function leaveMatch(): void {
   closePanels(false);
   match = null;
   benchPrompt.hidden = true;
+  holdPrompt.hidden = true;
+  mayhem.reset();
+  if (mall) {
+    mall.opened = new Set();
+    mall.world.serverRoomOpen = false;
+  }
   statusHud.setAim(null);
   if (document.pointerLockElement) document.exitPointerLock();
   hud.showPlayPrompt(false);
@@ -736,6 +808,7 @@ function applySnapshot(snapshot: SnapshotPayload): void {
   if (snapshot.you) {
     match.status = snapshot.you.status;
     match.combat = snapshot.you.combat;
+    match.hold = snapshot.you.hold;
     hotbar.setUsing(snapshot.you.status.using?.defId ?? null);
     const dead = snapshot.you.combat.dead !== null;
     if (match.wasDead && !dead) {
@@ -832,6 +905,18 @@ if (new URLSearchParams(location.search).has('debug')) {
       equipment: () => inventory.equipment,
       fx: () => match?.combatFx.counts ?? null,
       robots: () => match?.robots.list() ?? [],
+      hold: () => match?.hold ?? null,
+      near: () => match?.near ?? null,
+      mall: () =>
+        mall
+          ? {
+              opened: [...mall.opened],
+              serverRoomOpen: mall.world.serverRoomOpen,
+              floors: drawnFloors,
+            }
+          : null,
+      serverNow: () => net.clock.serverNow(performance.now()),
+      render: () => ({ ...view.renderer.info.render }),
       remotes: () =>
         match
           ? [...match.remotes.entries()].map(([id, r]) => ({
@@ -861,6 +946,10 @@ view.renderer.domElement.addEventListener('click', () => {
 });
 input.onLockChange = (locked) => {
   if (match) hud.showPlayPrompt(!locked && !chat.isOpen && !anyPanelOpen());
+  if (!locked) {
+    setHolding(false);
+    mayhem.showBoard(false, myId);
+  }
   if (locked) hud.setPromptMessage('');
 };
 input.onLockError = () =>
@@ -874,6 +963,12 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (isTyping()) return;
+  // Phase 8: the scoreboard, while you hold ` or Shift+Tab.
+  if (match && (event.code === 'Backquote' || (event.code === 'Tab' && event.shiftKey))) {
+    event.preventDefault();
+    mayhem.showBoard(true, myId);
+    return;
+  }
   if (match && event.code === 'Tab') {
     // Tab would normally move keyboard focus around the page.
     event.preventDefault();
@@ -908,7 +1003,9 @@ window.addEventListener('keydown', (event) => {
       return;
     }
     if (event.code === 'KeyE') {
+      // An item you look at wins; otherwise the box or door in front of you.
       if (match.aimTarget) net.pickup(match.aimTarget.id);
+      else if (match.near) setHolding(true);
       return;
     }
     if (event.code === 'KeyQ') {
@@ -943,6 +1040,13 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+window.addEventListener('keyup', (event) => {
+  if (event.code === 'KeyE') setHolding(false);
+  if (event.code === 'Backquote' || event.code === 'Tab' || event.code.startsWith('Shift')) {
+    mayhem.showBoard(false, myId);
+  }
+});
+
 // ------------------------------------------------------------ main loop --
 
 const IDLE: MoveInput = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0 };
@@ -962,7 +1066,8 @@ const lookDir = new Vector3();
 let accumulator = 0;
 let lastMs = performance.now();
 let fps = 60;
-let lastFloor = -1;
+let lastFloor = NaN;
+let drawnFloors = 0;
 let lastStore: string | null = null;
 let orbit = 0;
 
@@ -982,11 +1087,18 @@ view.renderer.setAnimationLoop(() => {
     const cx = (a.minX + a.maxX) / 2;
     view.camera.position.set(cx + Math.cos(orbit) * 26, 8, Math.sin(orbit) * 12);
     view.camera.lookAt(cx, 3, 0);
-    preview.render(frameDt);
+    if (results.isOpen) podium.render(results.canvas, frameDt);
+    else preview.render(frameDt);
+    mall.world.time = net.clock.serverNow(nowMs);
   }
 
-  view.update(nowMs / 1000);
-  mall?.view.update(nowMs / 1000);
+  const camera = view.camera.position;
+  view.update(frameDt, camera.y);
+  if (mall) {
+    mall.view.update(nowMs / 1000);
+    mall.moving.update(mall.world.time, frameDt, mall.opened, mall.world.serverRoomOpen);
+    drawnFloors = mall.view.cull(camera.x, camera.y, camera.z);
+  }
   view.renderer.render(view.scene, view.camera);
   updateDebug(frameDt, nowMs);
 });
@@ -995,17 +1107,23 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   // --- Fixed-step prediction, inputs sent in pairs. ---
   accumulator += frameDt;
   let steps = 0;
+  // The server time at which it will handle what we do now: elevators are
+  // predicted for exactly that moment.
+  const arrival = net.clock.serverNow(nowMs) + (net.stats.pingMs ?? 0) / 2;
   while (accumulator >= STEP && steps < MAX_STEPS_PER_FRAME) {
     // We keep sending (idle) inputs even when the mouse isn't captured: the
     // server only simulates you when inputs arrive, so gravity etc. keep working.
     const playing = input.isLocked && !chat.isOpen;
     const sample = playing ? input.sample() : { ...IDLE, yaw: input.yaw, pitch: input.pitch };
-    m.outgoing.push(m.predictor.step(sample, loaded.world, STEP));
-    if (m.outgoing.length >= STEPS_PER_SEND) net.sendInputs(m.outgoing.splice(0));
     accumulator -= STEP;
+    m.outgoing.push(m.predictor.step(sample, loaded.world, STEP, arrival - accumulator * 1000));
+    if (m.outgoing.length >= STEPS_PER_SEND) net.sendInputs(m.outgoing.splice(0));
     steps++;
   }
   if (steps === MAX_STEPS_PER_FRAME) accumulator = 0;
+  // What's on screen is one step behind (we blend between the last two), so
+  // the elevators are drawn for that moment too: your feet stay on the floor.
+  loaded.world.time = arrival - STEP * 1000;
 
   // --- Local player: interpolate between steps, add the melting correction. ---
   m.correction.multiplyScalar(Math.exp(-frameDt * 12));
@@ -1043,6 +1161,13 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
     }
     const r = remote.buffer.sample(renderTime, remoteSample);
     if (!r) continue;
+    // Others are drawn 100 ms in the past, elevators aren't: put passengers on
+    // the floor of the cabin you see.
+    const cabin = loaded.world.elevatorAt(r.x, r.z);
+    if (cabin) {
+      const then = elevatorState(cabin.elevator, renderTime, loaded.layout.floorHeight).y;
+      if (Math.abs(r.y - then) < 1.2) r.y += cabin.state.y - then;
+    }
     remote.model.grounded = r.grounded;
     remote.model.update(r.x, r.y, r.z, r.yaw, r.pitch, r.crouching, r.speed, frameDt);
     const bodyTop = r.crouching ? MOVEMENT.CROUCH_HEIGHT : MOVEMENT.STAND_HEIGHT;
@@ -1078,9 +1203,27 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   if (m.openBench && distanceToWorkbench(m.openBench, s.x, s.z) > WORKBENCH_LEAVE_RANGE) {
     closePanels(false); // walked away (e.g. pushed): the server cancels too
   }
+  // --- Phase 8: sealed boxes and the secret door. ---
+  const alive = (m.combat?.dead ?? null) === null;
+  m.near = alive
+    ? nearestInteractable(loaded.layout, loaded.opened, loaded.world.serverRoomOpen, s.x, s.y, s.z)
+    : null;
+  if (m.holding && !m.near) setHolding(false);
+  holdPrompt.hidden =
+    !m.near || m.hold !== null || m.aimTarget !== null || anyPanelOpen() || !input.isLocked;
+  if (m.near) {
+    const locked = m.near.kind === 'door' && !hasKeycard();
+    holdPrompt.classList.toggle('locked', locked);
+    holdPrompt.lastElementChild!.textContent =
+      m.near.kind === 'box'
+        ? 'Hold to open the sealed box (loud!)'
+        : locked
+          ? 'A hidden panel. A red light blinks: it wants a keycard.'
+          : 'Hold to use the keycard';
+  }
   fusionPanel.update(nowMs);
   m.fx.update(frameDt, net.clock.serverNow(nowMs), nowMs / 1000);
-  if (m.status) statusHud.update(m.status, net.clock.serverNow(nowMs));
+  if (m.status) statusHud.update(m.status, net.clock.serverNow(nowMs), m.hold);
 
   // --- Phase 5: combat visuals and HUD. ---
   const serverNow = net.clock.serverNow(nowMs);
@@ -1115,14 +1258,10 @@ function runMatchFrame(m: Match, loaded: LoadedMall, frameDt: number, nowMs: num
   }
 
   // --- HUD ---
-  const floor = Math.max(0, Math.floor((s.y + 0.5) / loaded.layout.floorHeight));
-  const store =
-    loaded.layout.stores.find(
-      (st) =>
-        st.floor === floor && s.x > st.minX && s.x < st.maxX && s.z > st.minZ && s.z < st.maxZ,
-    )?.name ?? null;
+  const floor = floorOf(loaded.layout, s.y);
+  const store = placeAt(loaded.layout, s.x, s.y, s.z)?.name ?? null;
   if (floor !== lastFloor || store !== lastStore) {
-    hud.setLocation(floor, store);
+    hud.setLocation(floorLabel(floor), store);
     lastFloor = floor;
     lastStore = store;
   }
@@ -1139,7 +1278,7 @@ function updateDebug(frameDt: number, nowMs: number): void {
       x: s?.x ?? view.camera.position.x,
       y: s?.y ?? view.camera.position.y,
       z: s?.z ?? view.camera.position.z,
-      floor: Math.max(0, Math.floor(((s?.y ?? 0) + 0.5) / 5)),
+      floor: mall ? floorOf(mall.layout, s?.y ?? 0) : 0,
       speed: s ? Math.hypot(s.vx, s.vz) : 0,
       grounded: s?.grounded ?? false,
       crouching: s?.crouching ?? false,

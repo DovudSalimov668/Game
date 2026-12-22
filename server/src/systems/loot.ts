@@ -35,11 +35,19 @@ export class LootSystem {
   private readonly spots: readonly LootSpot[];
   private readonly rng: Rng;
   private readonly newUid: () => string;
+  /** Phase 8: extra luck for a shelf that restocks (0 = none). */
+  private readonly luckAt: (spot: LootSpot) => number;
   private nextId = 1;
   private added: WorldItem[] = [];
   private removed: number[] = [];
 
-  constructor(spots: readonly LootSpot[], rng: Rng, newUid: () => string) {
+  constructor(
+    spots: readonly LootSpot[],
+    rng: Rng,
+    newUid: () => string,
+    luckAt: (spot: LootSpot) => number = () => 0,
+  ) {
+    this.luckAt = luckAt;
     this.spots = spots;
     this.rng = rng;
     this.newUid = newUid;
@@ -166,7 +174,7 @@ export class LootSystem {
   }
 
   private spawnAt(spot: LootSpot): void {
-    const item = rollLoot(spot.zone, this.rng, this.newUid());
+    const item = rollLoot(spot.zone, this.rng, this.newUid(), this.luckAt(spot));
     const world: WorldItem = { id: this.nextId++, item, x: spot.x, y: spot.y, z: spot.z };
     this.entries.set(world.id, { world, spotId: spot.id });
     this.added.push(world);

@@ -19,6 +19,7 @@ import {
   parseFuse,
   parseHello,
   parseInput,
+  parseInteract,
   parseMallSeed,
   parsePickup,
   parsePort,
@@ -207,6 +208,34 @@ describe('item messages', () => {
     expect(parseSlot({ slot: 2 }).ok).toBe(false);
     expect(parseSlot({ slot: 0.5 }).ok).toBe(false);
     expect(parseSlot({ slot: '0' }).ok).toBe(false);
+  });
+});
+
+describe('Phase 8 messages', () => {
+  it('accepts a box id or the one secret door, and nothing else', () => {
+    expect(parseInteract({ kind: 'box', id: 12 }).ok).toBe(true);
+    expect(parseInteract({ kind: 'door', id: 0 }).ok).toBe(true);
+    for (const raw of [
+      { kind: 'box', id: -1 },
+      { kind: 'box', id: 1.5 },
+      { kind: 'box', id: '3' },
+      { kind: 'box', id: 1e9 },
+      { kind: 'door', id: 1 },
+      { kind: 'vault', id: 0 },
+      { kind: '__proto__', id: 0 },
+      { id: 0 },
+      null,
+      'box',
+      [],
+    ]) {
+      expect(parseInteract(raw).ok, JSON.stringify(raw)).toBe(false);
+    }
+  });
+
+  it('/time takes 5 seconds to an hour', () => {
+    expect(parseAdmin({ command: 'time', seconds: 65 }).ok).toBe(true);
+    for (const seconds of [0, -5, 1e9, Number.NaN, '60'])
+      expect(parseAdmin({ command: 'time', seconds }).ok).toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { MallLayout } from '../mallgen/types';
+import type { MallLayout, StairLink } from '../mallgen/types';
 import type { CollisionWorld, Ramp } from '../physics/collisionWorld';
 import type { Box } from '../physics/geometry';
 import type { Rng } from '../rng';
@@ -15,8 +15,9 @@ import { MOVEMENT } from '../logic/movement';
  *    from the same collision boxes the players collide with, so the robots'
  *    map can never disagree with the real walls.
  * 2. Floors are connected by LINKS: each escalator joins the cell at its
- *    bottom (floor 0) to the cell at its top (floor 1). A link is just an
- *    extra "neighbour" with a cost (the escalator's length).
+ *    bottom to the cell at its top, and so does each flight of stairs. A link
+ *    is just an extra "neighbour" with a cost (its length). Robots don't use
+ *    the elevators: waiting for a timetable isn't their style.
  * 3. A* searches this graph: it always expands the cell with the lowest
  *    "cost so far + straight-line guess to the goal", so it heads toward the
  *    goal first and only spreads out around obstacles. With an honest guess
@@ -28,8 +29,8 @@ import { MOVEMENT } from '../logic/movement';
  *    of 40 tiny steps.
  *
  * Why a grid and not a navmesh? A navmesh (polygons) is what big engines use,
- * and it's better for huge open worlds. Our mall is 140 × 70 m with 2 floors:
- * that's only ~20 000 cells, A* over it takes about a millisecond, and a
+ * and it's better for huge open worlds. Our mall is 140 × 70 m with 5 floors:
+ * that's only 49 000 cells, A* over it takes a few milliseconds, and a
  * grid is easy to build, debug (you can print it as text!) and test.
  */
 
@@ -46,7 +47,7 @@ export const NAV = {
   SNAP_RADIUS: 4,
 } as const;
 
-/** A point on the nav map: x, z in metres and which floor (0 = ground floor). */
+/** A point on the nav map: x, z in metres and which floor (0 = ground floor, -1 = basement). */
 export interface NavPoint {
   readonly x: number;
   readonly z: number;
@@ -78,7 +79,9 @@ export class NavGrid {
   readonly minZ: number;
   readonly cols: number;
   readonly rows: number;
+  /** How many floors the map has, and the number of the lowest one (-1 = the basement). */
   readonly levels: number;
+  readonly minLevel: number;
   readonly floorHeight: number;
   /** 1 = walkable, per node (level, row, col). */
   readonly walkable: Uint8Array;
@@ -105,7 +108,9 @@ export class NavGrid {
     levels: number,
     floorHeight: number,
     walkable: Uint8Array,
+    minLevel = 0,
   ) {
+    this.minLevel = minLevel;
     this.minX = minX;
     this.minZ = minZ;
     this.cols = cols;
@@ -133,18 +138,19 @@ export class NavGrid {
 
   /** The level whose floor is closest below/at `y` (a robot on an escalator counts as the nearer end). */
   levelOf(y: number): number {
-    return Math.max(0, Math.min(this.levels - 1, Math.round(y / this.floorHeight)));
+    const top = this.minLevel + this.levels - 1;
+    return Math.max(this.minLevel, Math.min(top, Math.round(y / this.floorHeight)));
   }
 
   node(level: number, col: number, row: number): number {
-    return (level * this.rows + row) * this.cols + col;
+    return ((level - this.minLevel) * this.rows + row) * this.cols + col;
   }
 
   /** Node index of the cell containing (x, z), or -1 outside the grid. */
   nodeAt(level: number, x: number, z: number): number {
     const col = Math.floor((x - this.minX) / this.cell);
     const row = Math.floor((z - this.minZ) / this.cell);
-    if (level < 0 || level >= this.levels) return -1;
+    if (level < this.minLevel || level >= this.minLevel + this.levels) return -1;
     if (col < 0 || col >= this.cols || row < 0 || row >= this.rows) return -1;
     return this.node(level, col, row);
   }
@@ -159,7 +165,7 @@ export class NavGrid {
     const col = node % this.cols;
     const rest = (node - col) / this.cols;
     const row = rest % this.rows;
-    const level = (rest - row) / this.rows;
+    const level = this.minLevel + (rest - row) / this.rows;
     return {
       x: this.minX + (col + 0.5) * this.cell,
       z: this.minZ + (row + 0.5) * this.cell,
@@ -367,7 +373,7 @@ export class NavGrid {
     const col = node % this.cols;
     const rest = (node - col) / this.cols;
     const row = rest % this.rows;
-    const level = (rest - row) / this.rows;
+    const level = this.minLevel + (rest - row) / this.rows;
     for (const [dc, dr, cost] of NEIGHBOURS) {
       const c = col + dc;
       const r = row + dr;
@@ -430,19 +436,25 @@ export function buildNavGrid(layout: MallLayout, world: CollisionWorld): NavGrid
   const minZ = -layout.depth / 2;
   const cols = Math.round(layout.width / cell);
   const rows = Math.round(layout.depth / cell);
-  // Walkable floors are 0..floors-1; the top slab is the roof.
-  const levels = layout.floors;
+  // Walkable floors are minFloor..floors-1; the top slab is the roof.
+  const levels = layout.floors - layout.minFloor;
   const walkable = new Uint8Array(levels * cols * rows);
   const scratch: Box[] = [];
   const C = NAV.CLEARANCE;
 
-  const insideRamp = (x: number, z: number): boolean =>
-    layout.ramps.some(
-      (r) => x > r.minX - 0.3 && x < r.maxX + 0.3 && z > r.minZ - 0.3 && z < r.maxZ + 0.3,
-    );
-
-  for (let level = 0; level < levels; level++) {
-    const floorY = level * layout.floorHeight;
+  for (let i = 0; i < levels; i++) {
+    const floorY = (layout.minFloor + i) * layout.floorHeight;
+    // Slopes that stand on this floor, and elevator cabins: not for walking on.
+    const blockedAreas = [
+      ...layout.ramps.filter(
+        (r) => r.lowY < floorY + NAV.BODY_HEIGHT && r.highY > floorY + MOVEMENT.STEP_HEIGHT,
+      ),
+      ...layout.elevators,
+    ];
+    const insideRamp = (x: number, z: number): boolean =>
+      blockedAreas.some(
+        (r) => x > r.minX - 0.3 && x < r.maxX + 0.3 && z > r.minZ - 0.3 && z < r.maxZ + 0.3,
+      );
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const x = minX + (col + 0.5) * cell;
@@ -467,13 +479,23 @@ export function buildNavGrid(layout: MallLayout, world: CollisionWorld): NavGrid
             break;
           }
         }
-        if (floor && !blocked) walkable[(level * rows + row) * cols + col] = 1;
+        if (floor && !blocked) walkable[(i * rows + row) * cols + col] = 1;
       }
     }
   }
 
-  const grid = new NavGrid(minX, minZ, cols, rows, levels, layout.floorHeight, walkable);
-  for (const ramp of layout.ramps) linkRamp(grid, ramp);
+  const grid = new NavGrid(
+    minX,
+    minZ,
+    cols,
+    rows,
+    levels,
+    layout.floorHeight,
+    walkable,
+    layout.minFloor,
+  );
+  for (const ramp of layout.ramps) if (ramp.kind !== 'stairs') linkRamp(grid, ramp);
+  for (const stairs of layout.stairs) linkStairs(grid, stairs);
   grid.computeComponents();
   return grid;
 }
@@ -512,6 +534,27 @@ function linkRamp(grid: NavGrid, ramp: Ramp): void {
   const rise = ramp.highY - ramp.lowY;
   // Both ends of the lane in order, so the robot rides straight up the middle.
   grid.addLink(a, b, Math.hypot(run, rise) + 1, [low, lowEnd, highEnd, high]);
+}
+
+/** Joins the two floor landings of a stairwell (up one flight, turn, up the other). */
+function linkStairs(grid: NavGrid, stairs: StairLink): void {
+  const { via, fromFloor, toFloor } = stairs;
+  const first = via[0]!;
+  const last = via[via.length - 1]!;
+  const a = grid.nearestWalkable(fromFloor, first.x, first.z, 2);
+  const b = grid.nearestWalkable(toFloor, last.x, last.z, 2);
+  if (a < 0 || b < 0) return;
+  let length = grid.floorHeight;
+  for (let i = 1; i < via.length; i++) {
+    length += Math.hypot(via[i]!.x - via[i - 1]!.x, via[i]!.z - via[i - 1]!.z);
+  }
+  const half = via.length / 2;
+  grid.addLink(
+    a,
+    b,
+    length,
+    via.map((p, i) => ({ x: p.x, z: p.z, level: i < half ? fromFloor : toFloor })),
+  );
 }
 
 /** A small binary min-heap of node indices keyed by priority. */

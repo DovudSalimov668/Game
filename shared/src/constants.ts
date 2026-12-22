@@ -11,7 +11,7 @@ export const GAME_TITLE = 'Overclock Mall';
  * still open after you update the server then gets a clear "please refresh"
  * error instead of strange bugs caused by mismatched messages.
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** Mall seed used when the host doesn't choose one (Phase 2 adds a lobby picker). */
 export const DEFAULT_MALL_SEED = 'overclock';
@@ -125,7 +125,7 @@ export const PICKUP_RANGE = 3;
 export const ITEM_RATE_LIMIT: RateLimit = { capacity: 8, refillPerSecond: 6 };
 
 /** Most items lying in the world at once (shelf loot + dropped items). */
-export const MAX_WORLD_ITEMS = 600;
+export const MAX_WORLD_ITEMS = 1000;
 
 /** Most dropped items (oldest disappear first), so dropping can't flood the mall. */
 export const MAX_DROPPED_ITEMS = 120;
@@ -141,6 +141,12 @@ export const GEAR_RATE_LIMIT: RateLimit = { capacity: 10, refillPerSecond: 5 };
 
 /** Phase 5: gadget uses. The real limit is each gadget's cooldown; this stops floods. */
 export const GADGET_RATE_LIMIT: RateLimit = { capacity: 4, refillPerSecond: 2 };
+
+/** Phase 8: starting and stopping to open boxes. A burst of 6, then 4 per second. */
+export const INTERACT_RATE_LIMIT: RateLimit = { capacity: 6, refillPerSecond: 4 };
+
+/** Phase 8: the live scoreboard is sent at most this often (ms). */
+export const SCORE_INTERVAL_MS = 500;
 
 /** Stand-in item id for a dropped loot bag (Phase 5). */
 export const LOOT_BAG_ID = 'loot_bag';

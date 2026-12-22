@@ -37,13 +37,15 @@ describe('generateMall', () => {
     }
   });
 
-  it.each(SEEDS)('seed "%s": stores fill both sides of both floors without overlapping', (seed) => {
+  it.each(SEEDS)('seed "%s": stores fill both sides of every floor without overlapping', (seed) => {
     const mall = generateMall(seed);
     for (let floor = 0; floor < MALL.FLOORS; floor++) {
       for (const side of ['north', 'south'] as const) {
         const row = mall.stores.filter((s) => s.floor === floor && s.side === side);
         const width = row.reduce((sum, s) => sum + (s.maxX - s.minX), 0);
-        expect(width).toBe(MALL.WIDTH);
+        // The food court takes the middle of one row (Phase 8).
+        const foodCourt = floor === MALL.FOOD_COURT_FLOOR && side === 'north';
+        expect(width).toBe(MALL.WIDTH - (foodCourt ? MALL.FOOD_COURT_HALF * 2 : 0));
         for (const s of row) {
           expect(s.maxX - s.minX).toBeGreaterThanOrEqual(12);
           expect(s.maxX - s.minX).toBeLessThan(24);
@@ -80,18 +82,23 @@ describe('generateMall', () => {
     }
   });
 
-  it.each(SEEDS)('seed "%s": every escalator can be walked up to the upper floor', (seed) => {
+  it.each(SEEDS)('seed "%s": every escalator can be walked up to the next floor', (seed) => {
     const mall = generateMall(seed);
     const world = buildCollisionWorld(mall);
-    expect(mall.ramps.length).toBe(4);
-    for (const ramp of mall.ramps) {
-      // Start on the ground floor 1.5 m in front of the low end, facing up the slope.
+    const escalators = mall.ramps.filter((r) => r.kind !== 'stairs');
+    // A pair on both sides, for each of the 4 steps from the basement to floor 3.
+    expect(escalators.length).toBe(16);
+    for (const ramp of escalators) {
+      // Start 1.5 m in front of the low end, facing up the slope.
       const climbsTowardMinusX = ramp.ascending === -1;
       const startX = climbsTowardMinusX ? ramp.maxX + 1.5 : ramp.minX - 1.5;
       const z = (ramp.minZ + ramp.maxZ) / 2;
       const yaw = climbsTowardMinusX ? Math.PI / 2 : -Math.PI / 2;
-      const state = createMoveState(startX, 0, z, yaw);
-      for (let i = 0; i < 60 * 5; i++) {
+      const state = createMoveState(startX, ramp.lowY, z, yaw);
+      const pastTheTop = () =>
+        climbsTowardMinusX ? state.x < ramp.minX - 0.8 : state.x > ramp.maxX + 0.8;
+      // Stop at the top: the next escalator starts a few metres further on.
+      for (let i = 0; i < 60 * 5 && !pastTheTop(); i++) {
         stepMovement(
           state,
           { moveX: 0, moveZ: 1, yaw, pitch: 0, buttons: BUTTON.SPRINT },
@@ -99,7 +106,7 @@ describe('generateMall', () => {
           world,
         );
       }
-      expect(state.y).toBeCloseTo(MALL.FLOOR_HEIGHT, 5);
+      expect(state.y).toBeCloseTo(ramp.highY, 5);
       expect(state.grounded).toBe(true);
       // ...and we really walked off the top onto the floor slab.
       if (climbsTowardMinusX) expect(state.x).toBeLessThan(ramp.minX);
@@ -149,7 +156,8 @@ describe('generateMall', () => {
     const zones = new Set<string>(mall.lootSpots.map((s) => s.zone));
     expect(zones.has('pc')).toBe(true);
     expect(zones.has('supermarket')).toBe(true);
-    if (mall.solids.some((s) => s.kind === 'kiosk')) expect(zones.has('foodcourt')).toBe(true);
+    for (const zone of ['tandoor', 'kazan', 'grill', 'noodles', 'chaikhana', 'warehouse'])
+      expect(zones.has(zone), zone).toBe(true);
     mall.lootSpots.forEach((spot, index) => {
       expect(spot.id).toBe(index);
       expect(spot.y).toBeGreaterThanOrEqual(spot.floor * MALL.FLOOR_HEIGHT);
@@ -241,8 +249,13 @@ describe('Fusion Workbenches (Phase 4)', () => {
     expect(mall.lootSpots.length).toBeGreaterThan(300);
     const withoutBenches = mall.solids.filter((s) => s.kind !== 'workbench');
     expect(withoutBenches.length).toBe(mall.solids.length - mall.workbenches.length);
+    // Phase 8 added floors above and below, but the first stores are the same as ever.
+    expect(mall.stores.slice(0, 3).map((s) => s.name)).toEqual(FIRST_STORES);
   });
 });
+
+/** The first ground-floor stores of seed "overclock" since Phase 1. */
+const FIRST_STORES = ['BassForge Audio', 'Photonix Power', 'KoolBox Appliances'];
 
 function idle(yaw: number): MoveInput {
   return { moveX: 0, moveZ: 0, yaw, pitch: 0, buttons: 0 };

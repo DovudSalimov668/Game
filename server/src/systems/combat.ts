@@ -28,7 +28,9 @@ import {
   getItemDef,
   hasEffect,
   inMeleeArc,
+  floorOf,
   INTEREST_RADIUS,
+  isBoss,
   isEmpd,
   isSolarItem,
   lightLevel,
@@ -71,6 +73,8 @@ import {
   type OnHit,
   type ProjectileSpec,
   type ProjectileView,
+  type RobotKind,
+  type RobotSoapDef,
   type SpawnPoint,
   type WeaponHeat,
   type WeaponProfile,
@@ -102,6 +106,10 @@ const DOT_FLUSH_MS = 500;
 const ROBOT_NOISE = ROBOT_AI.noise;
 /** Killfeed color for robots. */
 const ROBOT_COLOR = '#ff8787';
+const BOSS_DOWN: Partial<Record<RobotKind, string>> = {
+  mech: 'You took down the Mall Cop Mech! Its Prototype parts are on the floor.',
+  janitor: 'You took down the Janitor Unit! It dropped a keycard. What does it open?',
+};
 /** Ctrl+Z keeps this much position history. */
 const HISTORY_MS = (R.rewindSeconds + 1) * 1000;
 
@@ -187,6 +195,10 @@ export interface CombatHost {
   readonly robots: RobotSystem;
   /** Phase 6: something loud happened here (robots come to look). */
   noise(x: number, y: number, z: number, radius: number): void;
+  /** Phase 8: someone was knocked out (killer null = robot, mall or gravity). */
+  playerDied(victimId: string, killerId: string | null): void;
+  /** Phase 8: someone is back after a knock-out. */
+  playerRespawned(player: GamePlayer): void;
 }
 
 interface Projectile {
@@ -211,7 +223,7 @@ interface Projectile {
 interface Zone {
   id: number;
   owner: string;
-  kind: 'leak' | 'smoke';
+  kind: 'leak' | 'smoke' | 'soap';
   x: number;
   y: number;
   z: number;
@@ -423,8 +435,8 @@ export class Combat implements RobotCombat {
     const wasFiring = (c.prevButtons & BUTTON.FIRE) !== 0;
     const aiming = (input.buttons & BUTTON.AIM) !== 0;
     c.prevButtons = input.buttons;
-    if (p.fusion || p.status.using) {
-      // Busy hands: no attacks while fusing or eating.
+    if (p.fusion || p.status.using || p.hold) {
+      // Busy hands: no attacks while fusing, eating or opening a box.
       c.chargeSim = null;
       c.chargeStartedAt = null;
       return;
@@ -1027,9 +1039,37 @@ export class Combat implements RobotCombat {
     this.fx.push(event);
   }
 
-  /** RobotCombat: a robot was destroyed. The Mech makes the killfeed (it's a mini-boss). */
+  /** RobotCombat (Phase 8): the Janitor's soap landed. */
+  soapPuddle(robot: Robot, soap: RobotSoapDef, x: number, y: number, z: number): void {
+    const now = this.host.now;
+    this.zones.push({
+      id: this.nextEntityId++,
+      owner: `robot:${robot.id}`,
+      kind: 'soap',
+      x,
+      y,
+      z,
+      r0: soap.radius,
+      r: soap.radius,
+      grow: 1,
+      born: now,
+      until: now + soap.seconds * 1000,
+      dps: soap.damage,
+      slow: soap.slow,
+      hit: {
+        attackerId: null,
+        weaponName: 'Wet floor',
+        defId: `robot_${robot.kind}`,
+        tier: 1,
+        effects: [],
+        robot: robot.def.name,
+      },
+    });
+  }
+
+  /** RobotCombat: a robot was destroyed. The bosses make the killfeed. */
   robotDestroyed(robot: Robot, killerId: string | null, weapon: string, tier: number): void {
-    if (robot.kind !== 'mech') return;
+    if (!isBoss(robot.kind)) return;
     this.killfeed.push({
       killerId,
       killer: killerId ? this.host.nameOf(killerId) : 'The mall',
@@ -1043,7 +1083,7 @@ export class Combat implements RobotCombat {
     if (killerId) {
       this.notices.push({
         playerId: killerId,
-        message: 'You took down the Mall Cop Mech! Its Prototype parts are on the floor.',
+        message: BOSS_DOWN[robot.kind] ?? 'You took down a boss!',
       });
     }
   }
@@ -1184,10 +1224,11 @@ export class Combat implements RobotCombat {
     }
     if (bag.length > 0) {
       let bagY = s.y;
-      if (how === 'fell' || s.y < -5) {
+      const lowest = this.host.layout.minFloor * this.host.layout.floorHeight;
+      if (how === 'fell' || s.y < lowest - 1) {
         // Fell into the void: the bag appears at the last safe floor spot instead.
-        const last = c.history.find((h) => h.y > -1);
-        bagY = last?.y ?? 0;
+        const last = c.history.find((h) => h.y > lowest - 0.5);
+        bagY = last ? floorOf(this.host.layout, last.y) * this.host.layout.floorHeight : 0;
         this.host.loot.dropBag(
           bag,
           last?.x ?? s.x,
@@ -1211,6 +1252,7 @@ export class Combat implements RobotCombat {
       weapon,
       tier: credit?.tier ?? 1,
     });
+    this.host.playerDied(p.id, credit?.by ?? null);
     this.deaths.push({
       playerId: p.id,
       payload: { killer: killerName, weapon, respawnAt: c.dead.until, dropped: bag.length },
@@ -1255,6 +1297,7 @@ export class Combat implements RobotCombat {
       item.fused.stats = stats;
       this.host.markInventory(p.id);
     }
+    this.host.playerRespawned(p);
   }
 
   // -------------------------------------------------------- gadgets ---
@@ -1274,7 +1317,7 @@ export class Combat implements RobotCombat {
     const behavior = gadgetBehavior(item.defId);
     if (!behavior) return { ok: false, reason: "That gadget doesn't do anything.", quiet: true };
     if (isEmpd(p.status)) return { ok: false, reason: 'EMP! Your gadgets are offline.' };
-    if (p.fusion || p.status.using) return { ok: false, reason: 'Your hands are busy.' };
+    if (p.fusion || p.status.using || p.hold) return { ok: false, reason: 'Your hands are busy.' };
     const ready = c.gadgetReadyAt.get(item.uid) ?? 0;
     if (ready < 0) return { ok: false, reason: 'Already used this life.' };
     if (ready > now) {
@@ -1670,15 +1713,17 @@ export class Combat implements RobotCombat {
     for (const z of this.zones) {
       const life = (now - z.born) / Math.max(1, z.until - z.born);
       z.r = z.r0 * (1 + (z.grow - 1) * Math.min(1, life));
-      if (z.kind !== 'leak') continue;
+      if (z.kind === 'smoke') continue;
       for (const p of this.host.allPlayers()) {
         if (p.id === z.owner || p.combat.dead) continue;
         const s = p.state;
         if (Math.hypot(s.x - z.x, s.z - z.z) > z.r || Math.abs(s.y - z.y) > 1.5) continue;
-        if (z.slow > 0) addDebuff(p.status, 'memory_leak_grenade', 'speed', -z.slow, 0.4, now);
+        const source = z.kind === 'soap' ? z.hit.defId : 'memory_leak_grenade';
+        if (z.slow > 0) addDebuff(p.status, source, 'speed', -z.slow, 0.4, now);
         if (z.dps > 0) this.dotOn(p, `zone${z.id}`, z.dps * dt, z.hit, [z.x, z.z]);
       }
-      // Robots roll through puddles too.
+      // Robots roll through puddles too. (The Janitor's crew is used to soap.)
+      if (z.kind === 'soap') continue;
       for (const r of this.host.robots.alive) {
         const m = r.move;
         if (r.kind === 'drone') continue;

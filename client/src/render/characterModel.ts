@@ -113,6 +113,7 @@ export class CharacterModel {
   private aimAmount = 0;
   private supportAmount = 0;
   private downAmount = 0;
+  private cheerAmount = 0;
   private swingT = 1;
   private hitAmount = 0;
   private nextBlink = 2 + Math.random() * 3;
@@ -122,6 +123,8 @@ export class CharacterModel {
   using = false;
   /** Working at a Fusion Workbench (Phase 7). */
   fusing = false;
+  /** On the podium: arms in the air (Phase 8). */
+  cheering = false;
   /** Feet on the floor. False = jump pose (Phase 7). */
   grounded = true;
   /** Phase 5: which weapon slot is in the hand. */
@@ -391,6 +394,7 @@ export class CharacterModel {
     this.fuseAmount = ease(this.fuseAmount, this.fusing ? 1 : 0, 8, dt);
     this.aimAmount = ease(this.aimAmount, aiming ? 1 : 0, 10, dt);
     this.supportAmount = ease(this.supportAmount, gun ? 1 : 0, 10, dt);
+    this.cheerAmount = ease(this.cheerAmount, this.cheering ? 1 : 0, 6, dt);
     this.hitAmount = Math.max(0, this.hitAmount - dt * 4);
     this.swingT = Math.min(1, this.swingT + dt * 4);
     // Falling over takes a moment; after a respawn you simply stand again.
@@ -413,6 +417,7 @@ export class CharacterModel {
         hit: this.hitAmount,
         down: this.downAmount,
         pitch,
+        cheer: this.cheerAmount,
       },
       this.pose,
     );

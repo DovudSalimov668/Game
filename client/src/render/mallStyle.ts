@@ -1,17 +1,20 @@
 import {
   createRng,
+  placeAt,
   STORE_ZONES,
   type Decor,
-  type LootZoneId,
   type MallLayout,
   type MaterialId,
   type Rng,
   type Sign,
   type Solid,
   type Store,
+  type ZoneId,
 } from '@overclock/shared';
 import { Color } from 'three';
 import type { ColoredBox } from './boxGeometry';
+import { slotAt, slotCount, slotOfFloor } from './floorSlots';
+import { addPlaces } from './placesStyle';
 
 /**
  * The "after hours" look (Phase 3.1), taken from the style of Dovud's other
@@ -26,7 +29,9 @@ import type { ColoredBox } from './boxGeometry';
  */
 
 /** Interior floor and fixture colors per store type (Dovud's palette). */
-export const ZONE_STYLE: Record<LootZoneId, { floor: string; fixture: string }> = {
+type StyledZone = ZoneId | 'foodcourt';
+
+export const ZONE_STYLE: Record<StyledZone, { floor: string; fixture: string }> = {
   pc: { floor: '#1d2b45', fixture: '#dde6f5' },
   mobile: { floor: '#3a4150', fixture: '#ffffff' },
   solar: { floor: '#2f3b1f', fixture: '#f3d34a' },
@@ -40,7 +45,7 @@ export const ZONE_STYLE: Record<LootZoneId, { floor: string; fixture: string }> 
 };
 
 /** What you'd see stocked on the shelves of each kind of store. */
-const PRODUCT_COLORS: Record<LootZoneId, readonly string[]> = {
+const PRODUCT_COLORS: Record<StyledZone, readonly string[]> = {
   pc: ['#1b1f2a', '#2f8f4e', '#b3262e', '#3a4a6b', '#d9dce6', '#2b6fd6', '#111111'],
   mobile: ['#111317', '#e8eaef', '#9aa7ff', '#ffc1d9', '#56d3a6', '#f5d76e'],
   solar: ['#1a2a5c', '#23356f', '#f3d34a', '#6fcf5a', '#2b2f36'],
@@ -55,6 +60,7 @@ const PRODUCT_COLORS: Record<LootZoneId, readonly string[]> = {
 
 const PALETTE = {
   corridorFloor: '#c9c6da',
+  basementWall: '#6f7688',
   storeWall: '#c3c7da',
   pillar: '#e2e5f0',
   pillarNeon: '#4fd1ff',
@@ -147,9 +153,13 @@ export function styleColor(box: Solid | Decor): string {
     case 'slab':
       return box.material === 'floor' ? PALETTE.corridorFloor : box.color;
     case 'wall':
-      return PALETTE.storeWall;
+      return box.maxY <= 0 ? PALETTE.basementWall : PALETTE.storeWall;
+    case 'stairs':
+      return box.color;
+    case 'shaft':
+      return PALETTE.metal;
     case 'pillar':
-      return PALETTE.pillar;
+      return box.maxY <= 0 ? '#8b90a0' : PALETTE.pillar;
     case 'storefront':
       return box.material === 'dark' ? PALETTE.header : PALETTE.metal;
     case 'kiosk':
@@ -167,7 +177,7 @@ const css = (color: Color) => `#${color.getHexString()}`;
 export function buildMallDetails(layout: MallLayout): MallDetails {
   // Decoration randomness gets its own stream, so it can never change the layout.
   const rng = createRng(`decor:${layout.seed}`);
-  const floorCount = layout.floors + 1;
+  const floorCount = slotCount(layout);
   const details: MallDetails = {
     boxes: [],
     skipSolids: new Set(),
@@ -178,8 +188,7 @@ export function buildMallDetails(layout: MallLayout): MallDetails {
     flicker: [],
     kioskBoards: [],
   };
-  const floorOf = (y: number) =>
-    Math.max(0, Math.min(floorCount - 1, Math.floor((y + 0.01) / layout.floorHeight)));
+  const floorOf = (y: number) => slotAt(layout, y);
   const box = (
     material: MaterialId,
     color: string | Color,
@@ -212,12 +221,12 @@ export function buildMallDetails(layout: MallLayout): MallDetails {
     });
   };
   const storeAt = (x: number, y: number, z: number): Store | undefined => {
-    const floor = floorOf(y);
+    const floor = Math.floor((y + 0.01) / layout.floorHeight);
     return layout.stores.find(
       (s) => s.floor === floor && x >= s.minX && x <= s.maxX && z >= s.minZ && z <= s.maxZ,
     );
   };
-  const neonOf = (zone: LootZoneId) => STORE_ZONES.find((z) => z.id === zone)?.neon ?? '#4fd1ff';
+  const neonOf = (zone: StyledZone) => STORE_ZONES.find((z) => z.id === zone)?.neon ?? '#4fd1ff';
 
   addStores(layout, details, box, glow, neonOf);
   addLights(layout, details, rng, glow, storeAt, neonOf);
@@ -232,7 +241,8 @@ export function buildMallDetails(layout: MallLayout): MallDetails {
         (solid.minZ + solid.maxZ) / 2,
       );
       details.skipSolids.add(solid);
-      gondola(solid, store?.zone ?? 'pc', rng, details, box, neonOf);
+      const slot = slotAt(layout, solid.minY);
+      gondola(solid, store?.zone ?? 'pc', rng, details.products[slot]!, box, neonOf);
     } else if (solid.kind === 'counter') {
       const store = storeAt(
         (solid.minX + solid.maxX) / 2,
@@ -251,10 +261,11 @@ export function buildMallDetails(layout: MallLayout): MallDetails {
     }
   }
   addSkylightRim(layout, box);
+  addPlaces(layout, details, () => rng.next(), box, glow);
   return details;
 }
 
-type BoxFn = (
+export type BoxFn = (
   material: MaterialId,
   color: string | Color,
   minX: number,
@@ -264,7 +275,14 @@ type BoxFn = (
   maxY: number,
   maxZ: number,
 ) => void;
-type GlowFn = (y: number, x: number, z: number, sx: number, sz: number, color: Color) => void;
+export type GlowFn = (
+  y: number,
+  x: number,
+  z: number,
+  sx: number,
+  sz: number,
+  color: Color,
+) => void;
 
 /** Zone-colored floor inside each store, plus a painted band and neon strip on the back wall. */
 function addStores(
@@ -272,13 +290,13 @@ function addStores(
   details: MallDetails,
   box: BoxFn,
   glow: GlowFn,
-  neonOf: (zone: LootZoneId) => string,
+  neonOf: (zone: StyledZone) => string,
 ): void {
   for (const store of layout.stores) {
     const y0 = store.floor * layout.floorHeight;
     const style = ZONE_STYLE[store.zone];
     const neon = neonOf(store.zone);
-    details.overlays[store.floor]!.push({
+    details.overlays[slotOfFloor(layout, store.floor)]!.push({
       x0: store.minX + 0.15,
       x1: store.maxX - 0.15,
       z0: store.minZ + 0.15,
@@ -331,7 +349,7 @@ function addLights(
   rng: Rng,
   glow: GlowFn,
   storeAt: (x: number, y: number, z: number) => Store | undefined,
-  neonOf: (zone: LootZoneId) => string,
+  neonOf: (zone: StyledZone) => string,
 ): void {
   for (const decor of layout.decor) {
     if (decor.material !== 'light') continue;
@@ -341,13 +359,16 @@ function addLights(
     const x = (decor.minX + decor.maxX) / 2;
     const z = (decor.minZ + decor.maxZ) / 2;
     const store = storeAt(x, floorY, z);
+    // The food court and the basement have lamps of their own color.
+    const own = !store && (floor < 0 || placeAt(layout, x, floorY, z) !== null);
     const color = store
       ? mix('#ffffff', neonOf(store.zone), 0.35).multiplyScalar(0.16)
-      : scaled(PALETTE.corridorPool, 0.15);
-    const sx = decor.maxX - decor.minX + (store ? 1.8 : 1.6);
-    const sz = store ? 2.6 : 3.8;
+      : scaled(own ? decor.color : PALETTE.corridorPool, floor < 0 ? 0.24 : 0.15);
+    const sx = decor.maxX - decor.minX + (store ? 1.8 : own ? 4 : 1.6);
+    const sz = store ? 2.6 : own ? 4.4 : 3.8;
     const y = floorY + 0.014;
-    if (rng.chance(0.06)) {
+    // More of them are broken in the basement.
+    if (rng.chance(floor < 0 ? 0.2 : 0.06)) {
       details.skipDecor.add(decor);
       details.flicker.push({
         panel: decor,
@@ -382,7 +403,8 @@ function addPillarsAndGallery(layout: MallLayout, box: BoxFn): void {
   const a = layout.atrium;
   const cz = (a.minZ + a.maxZ) / 2;
   for (const p of layout.solids) {
-    if (p.kind !== 'pillar') continue;
+    // Only the four tall ones around the atrium.
+    if (p.kind !== 'pillar' || p.maxY - p.minY < layout.floorHeight * 2) continue;
     const px = (p.minX + p.maxX) / 2;
     const away = (p.minZ + p.maxZ) / 2 < cz ? -1 : 1;
     const faceZ = away < 0 ? p.minZ : p.maxZ;
@@ -418,11 +440,11 @@ function addPillarsAndGallery(layout: MallLayout, box: BoxFn): void {
  */
 function gondola(
   s: Solid,
-  zone: LootZoneId,
+  zone: StyledZone,
   rng: Rng,
-  details: MallDetails,
+  products: ProductBox[],
   box: BoxFn,
-  neonOf: (zone: LootZoneId) => string,
+  neonOf: (zone: StyledZone) => string,
 ): void {
   const fixture = ZONE_STYLE[zone].fixture;
   const neon = neonOf(zone);
@@ -431,7 +453,6 @@ function gondola(
   const depthZ = s.maxZ - s.minZ;
   // Shelves against the back wall (2.4 m high, 0.6 deep) are one-sided.
   const wallShelf = height > 2.3 && depthZ < 0.65;
-  const floor = Math.floor((y0 + 0.01) / 5);
   const levels = [0.45, 1.05, ...(height >= 1.9 ? [1.55] : []), ...(height > 2.3 ? [2.0] : [])];
   const plinth = 0.12;
   const plank = 0.035;
@@ -509,7 +530,7 @@ function gondola(
         const sx = rng.range(0.18, 0.34);
         const sz = rng.range(0.12, Math.min(0.3, room));
         const sy = rng.range(0.12, Math.max(0.13, Math.min(0.42, space)));
-        details.products[floor]!.push({
+        products.push({
           x,
           y: y0 + bottom + sy / 2,
           z: inner + side * (sz / 2),
@@ -526,9 +547,9 @@ function gondola(
 /** Checkout counter: dark top, neon strip near the floor, and a till with a glowing screen. */
 function counter(
   s: Solid,
-  zone: LootZoneId,
+  zone: StyledZone,
   box: BoxFn,
-  neonOf: (zone: LootZoneId) => string,
+  neonOf: (zone: StyledZone) => string,
 ): void {
   const body = mix(ZONE_STYLE[zone].fixture, '#202430', 0.5);
   const top = s.maxY;

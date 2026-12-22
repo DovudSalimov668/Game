@@ -160,6 +160,10 @@ export interface Brand {
 
 interface ZoneTable {
   readonly foodChance: number;
+  /** Phase 8: chance (0..1) that a rarity roll here gets a second try. */
+  readonly luck?: number;
+  /** Phase 8: nothing below this rarity (the Server Room). */
+  readonly minTier?: Tier;
   readonly parts: Readonly<Record<string, number>>;
   readonly food: Readonly<Record<string, number>>;
 }
@@ -317,11 +321,18 @@ export function weightedPick(
   return last;
 }
 
-/** Rarity roll with the drop weights from rarity.json (50/30/14/5/1). */
-export function rollTier(rng: Rng): Tier {
+/**
+ * Rarity roll with the drop weights from rarity.json (50/30/14/5/1).
+ * `luck` (0..1, Phase 8) is the chance to roll twice and keep the better one.
+ */
+export function rollTier(rng: Rng, luck = 0): Tier {
   const weights: Record<string, number> = {};
   for (const r of RARITY) weights[String(r.tier)] = r.dropWeight;
-  return Number(weightedPick(rng, weights) ?? 1) as Tier;
+  const roll = () => Number(weightedPick(rng, weights) ?? 1) as Tier;
+  const first = roll();
+  // No luck = no extra random numbers, so older seeds keep their loot.
+  if (luck > 0 && rng.chance(luck)) return Math.max(first, roll()) as Tier;
+  return first;
 }
 
 export function clampTier(def: PartDef, tier: number): Tier {
@@ -383,8 +394,10 @@ export function makeItem(
  *  4. otherwise a part: roll the rarity FIRST, then pick among the zone's
  *     parts that exist at that rarity. That's what keeps the Quantum Chip
  *     (tier 5 only) as rare as every other Quantum drop.
+ * Phase 8: some zones have better luck (the warehouse) or a minimum rarity
+ * (the Server Room), and `luck` helps whoever is in last place a little.
  */
-export function rollLoot(zone: LootZoneId, rng: Rng, uid: string): ItemInstance {
+export function rollLoot(zone: LootZoneId, rng: Rng, uid: string, luck = 0): ItemInstance {
   const config = LOOT_CONFIG;
   const golden = DEFS.get(config.golden.item);
   if (golden?.kind === 'consumable' && rng.chance(config.golden.chance)) {
@@ -402,7 +415,8 @@ export function rollLoot(zone: LootZoneId, rng: Rng, uid: string): ItemInstance 
     const def = id ? DEFS.get(id) : undefined;
     if (def?.kind === 'consumable') return makeConsumable(def, uid);
   }
-  const tier = rollTier(rng);
+  const rolled = rollTier(rng, Math.min(1, luck + (table.luck ?? 0)));
+  const tier = Math.max(rolled, table.minTier ?? 1);
   const atTier: Record<string, number> = {};
   for (const [id, weight] of Object.entries(table.parts)) {
     const def = DEFS.get(id);

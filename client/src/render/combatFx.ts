@@ -198,18 +198,54 @@ export class CombatFx {
           this.burst(e.p, 1.4, '#ff3b3b', 0.5);
           break;
         case 'rdie': {
-          const size = e.rk === 'mech' ? 3 : e.rk === 'mannequin' ? 1.3 : 0.9;
+          const boss = e.rk === 'mech' || e.rk === 'janitor';
+          const size = boss ? 3 : e.rk === 'mannequin' ? 1.3 : 0.9;
           this.burst(e.p, size, '#ffb02e', 0.5);
           this.burst(e.p, size * 0.5, '#ffffff', 0.25);
-          // Bits and screws fly everywhere (the Mech pops like a piñata).
-          const bits = e.rk === 'mech' ? 120 : 25;
+          // Bits and screws fly everywhere (bosses pop like a piñata).
+          const bits = boss ? 120 : 25;
           for (let i = 0; i < bits; i++) this.confetto(e.p);
           break;
         }
+        // Phase 8: the Janitor and sealed boxes.
+        case 'soap':
+          this.warnings.push(this.buildWarning(e.p, e.r, e.ms / 1000));
+          break;
+        case 'unbox':
+          this.burst(e.p, 0.9, '#ffd43b', 0.4);
+          for (let i = 0; i < 14; i++) this.confetto(e.p);
+          break;
         default:
           break;
       }
     }
+  }
+
+  /**
+   * Where a thrown blob of soap will land: a ring on the floor that fills up
+   * until it does. Your chance to step out of it.
+   */
+  private readonly warnings: {
+    mesh: Mesh<CylinderGeometry, MeshBasicMaterial>;
+    age: number;
+    life: number;
+    r: number;
+  }[] = [];
+  private buildWarning(p: readonly number[], r: number, life: number) {
+    const mesh = new Mesh(
+      new CylinderGeometry(1, 1, 0.03, 32),
+      new MeshBasicMaterial({
+        color: '#7fe3ff',
+        transparent: true,
+        opacity: 0.35,
+        blending: AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mesh.position.set(p[0]!, p[1]! + 0.05, p[2]!);
+    mesh.scale.set(0.1, 1, 0.1);
+    this.root.add(mesh);
+    return { mesh, age: 0, life, r };
   }
 
   /** A taser bolt: a jagged line in 5 pieces, redrawn as tracers. */
@@ -327,9 +363,9 @@ export class CombatFx {
             : new Mesh(
                 new CylinderGeometry(1, 1, 0.06, 32),
                 new MeshBasicMaterial({
-                  color: '#9cff57',
+                  color: z.k === 'soap' ? '#8fdcff' : '#9cff57',
                   transparent: true,
-                  opacity: 0.45,
+                  opacity: z.k === 'soap' ? 0.38 : 0.45,
                   blending: AdditiveBlending,
                   depthWrite: false,
                 }),
@@ -463,6 +499,18 @@ export class CombatFx {
 
   update(dt: number): void {
     this.time += dt;
+    for (let i = this.warnings.length - 1; i >= 0; i--) {
+      const w = this.warnings[i]!;
+      w.age += dt;
+      const t = Math.min(1, w.age / w.life);
+      w.mesh.scale.set(w.r * t, 1, w.r * t);
+      w.mesh.material.opacity = 0.2 + 0.3 * t;
+      if (t < 1) continue;
+      this.root.remove(w.mesh);
+      w.mesh.geometry.dispose();
+      w.mesh.material.dispose();
+      this.warnings.splice(i, 1);
+    }
     // Tracers: fade and drop.
     let n = 0;
     for (let i = this.tracers.length - 1; i >= 0; i--) {
@@ -553,5 +601,9 @@ export class CombatFx {
       b.mesh.material.dispose();
     }
     for (const d of this.deployables.values()) d.character?.dispose();
+    for (const w of this.warnings) {
+      w.mesh.geometry.dispose();
+      w.mesh.material.dispose();
+    }
   }
 }

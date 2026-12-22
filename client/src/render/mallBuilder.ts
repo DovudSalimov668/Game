@@ -15,8 +15,16 @@ import {
   type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { MallLayout, MaterialId, Ramp, Sign } from '@overclock/shared';
+import {
+  floorOf,
+  nearAtrium,
+  type MallLayout,
+  type MaterialId,
+  type Ramp,
+  type Sign,
+} from '@overclock/shared';
 import { mergeBoxes, type ColoredBox } from './boxGeometry';
+import { slotAt, slotCount } from './floorSlots';
 import { createMallMaterials, type MallMaterials } from './materials';
 import {
   buildMallDetails,
@@ -26,13 +34,16 @@ import {
   type FloorQuad,
   type ProductBox,
 } from './mallStyle';
+import { placeShapes } from './placesStyle';
 import { createSignAtlas, createSkylightTexture } from './textures';
 
 export interface MallView {
   /** Everything the mall draws, added to the scene by the caller. */
   root: Group;
-  /** One group per floor, so far-away floors can be hidden (floor culling). */
+  /** One group per floor (slot 0 = the basement), so hidden floors can be skipped. */
   floors: Group[];
+  /** Hides the floors you can't see from (x, y, z). Returns how many are drawn. */
+  cull(x: number, y: number, z: number): number;
   /** Per-frame effects (failing lights). */
   update(timeSeconds: number): void;
   /** Frees GPU memory when the mall is rebuilt with another seed. */
@@ -49,7 +60,7 @@ export interface MallView {
  */
 export function buildMallView(layout: MallLayout): MallView {
   const details = buildMallDetails(layout);
-  const signs: Sign[] = [...layout.signs, ...details.kioskBoards];
+  const signs: Sign[] = [...layout.signs, ...layout.wayfinding, ...details.kioskBoards];
   const atlas = createSignAtlas(signs);
   const { atrium } = layout;
   const roofY = layout.floors * layout.floorHeight;
@@ -62,20 +73,19 @@ export function buildMallView(layout: MallLayout): MallView {
   const root = new Group();
   root.name = `mall:${layout.seed}`;
 
-  const floorCount = layout.floors + 1; // +1 for the roof level
+  const floorCount = slotCount(layout); // the basement, the shopping floors, the roof
   const floors = Array.from({ length: floorCount }, (_, i) => {
     const group = new Group();
-    group.name = `floor-${i}`;
+    group.name = `floor-${i + layout.minFloor}`;
     root.add(group);
     return group;
   });
-  const floorOf = (minY: number) =>
-    Math.max(0, Math.min(floorCount - 1, Math.floor((minY + 0.01) / layout.floorHeight)));
+  const slotOf = (minY: number) => slotAt(layout, minY);
 
   // Group visible boxes by (material, floor) and merge each group into one mesh.
   const buckets = new Map<string, { material: MaterialId; floor: number; boxes: ColoredBox[] }>();
   const add = (box: ColoredBox & { material: MaterialId }) => {
-    const floor = floorOf(box.minY);
+    const floor = slotOf(box.minY);
     const key = `${box.material}:${floor}`;
     let bucket = buckets.get(key);
     if (!bucket) {
@@ -154,7 +164,10 @@ export function buildMallView(layout: MallLayout): MallView {
     floors[bucket.floor]!.add(mesh);
   }
 
-  // Store floors, light pools and shelf stock: one mesh of each per floor.
+  // Store floors and light pools: one mesh of each per floor. Shelf stock is
+  // most of the mall's triangles, so it comes in chunks that can be skipped.
+  const productGeometry = openBox();
+  const stock: { mesh: InstancedMesh; floor: number }[] = [];
   for (let floor = 0; floor < floorCount; floor++) {
     const group = floors[floor]!;
     const overlays = details.overlays[floor]!;
@@ -170,19 +183,38 @@ export function buildMallView(layout: MallLayout): MallView {
       mesh.renderOrder = 2;
       group.add(mesh);
     }
-    const products = details.products[floor]!;
-    if (products.length > 0) group.add(productMesh(products, materials.products, floor));
+    for (const chunk of stockChunks(details.products[floor]!)) {
+      const mesh = productMesh(chunk, productGeometry, materials.products, floor);
+      group.add(mesh);
+      stock.push({ mesh, floor: floor + layout.minFloor });
+    }
   }
 
   // Failing lights: instanced, so their colors can change every frame cheaply.
-  const flicker = buildFlicker(details.flicker, materials, floorOf);
+  const flicker = buildFlicker(details.flicker, materials, slotOf);
   for (const part of flicker.meshes) floors[part.floor]!.add(part.mesh);
 
-  // Neon signs and food stall boards: one merged mesh using the sign atlas.
-  floors[0]!.add(buildSignMesh(signs, atlas.uvs, materials.sign));
-
-  // Escalators: smooth slopes (their collision is the invisible boxes + ramps).
-  floors[0]!.add(buildEscalators(layout.ramps, materials));
+  // Signs, escalators and round shapes: one mesh of each per floor.
+  const shapes = placeShapes(layout);
+  for (let slot = 0; slot < floorCount; slot++) {
+    const group = floors[slot]!;
+    const here = signs.map((_, i) => i).filter((i) => slotOf(signs[i]!.y) === slot);
+    if (here.length > 0) {
+      group.add(
+        buildSignMesh(
+          here.map((i) => signs[i]!),
+          here.map((i) => atlas.uvs[i]!),
+          materials.sign,
+        ),
+      );
+    }
+    // Escalators: smooth slopes (their collision is the invisible boxes + ramps).
+    const ramps = layout.ramps.filter((r) => r.kind !== 'stairs' && slotOf(r.lowY) === slot);
+    if (ramps.length > 0) group.add(buildEscalators(ramps, materials));
+    for (const shape of shapes) {
+      if (shape.slot === slot) group.add(new Mesh(shape.geometry, materials.shapes));
+    }
+  }
 
   // The night sky, at the top of the skylight shaft.
   const skylight = new Mesh(
@@ -196,6 +228,21 @@ export function buildMallView(layout: MallLayout): MallView {
   return {
     root,
     floors,
+    cull(x, y, z) {
+      const mine = floorOf(layout, y - 1);
+      // Through the atrium you can look all the way up and down.
+      const view = mine >= 0 && nearAtrium(layout, x, z, ATRIUM_VIEW);
+      let drawn = 0;
+      floors.forEach((group, slot) => {
+        const floor = slot + layout.minFloor;
+        // One floor up or down is visible through the escalator holes.
+        const near = Math.abs(floor - mine) <= 1;
+        group.visible = near || (view && floor >= 0);
+        if (group.visible) drawn++;
+      });
+      for (const { mesh, floor } of stock) mesh.visible = seesStock(floor, layout, x, y, z);
+      return drawn;
+    },
     update(time) {
       flicker.update(time);
     },
@@ -216,6 +263,7 @@ export function buildMallView(layout: MallLayout): MallView {
         materials.storeFloor,
         materials.products,
         materials.panelInstanced,
+        materials.shapes,
       ]);
       const maps = new Set<{ dispose(): void }>();
       for (const material of all) {
@@ -228,6 +276,11 @@ export function buildMallView(layout: MallLayout): MallView {
     },
   };
 }
+
+/** From this far away you can still see other floors through the atrium opening (metres). */
+const ATRIUM_VIEW = 30;
+/** The shelves inside other floors' shops only from close to it: the storefronts hide them. */
+const ATRIUM_STOCK_VIEW = 6;
 
 /**
  * Flat quads lying on the floor, merged into one geometry.
@@ -269,6 +322,59 @@ function quadGeometry(quads: readonly FloorQuad[], uvMode: 'tiles' | 'stretch'):
 }
 
 const unitBox = () => new BoxGeometry(1, 1, 1);
+
+/** A 1 m box without its bottom: products stand on a shelf, nobody sees it. */
+function openBox(): BoxGeometry {
+  const box = unitBox();
+  // BoxGeometry's faces are +x, -x, +y, -y, +z, -z with 6 indices each.
+  const all = [...box.index!.array];
+  box.setIndex([...all.slice(0, 18), ...all.slice(24)]);
+  box.clearGroups();
+  return box;
+}
+
+/** Shelf stock is cut into pieces this long, north and south of the concourse separately (metres). */
+const CHUNK = 35;
+
+/**
+ * Three.js skips a whole mesh when it's outside the camera's view ("frustum
+ * culling"). One mesh with all products of a floor is always partly in view;
+ * eight smaller ones mostly aren't.
+ */
+export function stockChunks(products: readonly ProductBox[]): ProductBox[][] {
+  const chunks = new Map<string, ProductBox[]>();
+  for (const p of products) {
+    const key = `${Math.floor(p.x / CHUNK)}:${p.z < 0 ? 'n' : 's'}`;
+    const chunk = chunks.get(key);
+    if (chunk) chunk.push(p);
+    else chunks.set(key, [p]);
+  }
+  return [...chunks.values()];
+}
+
+/**
+ * Can the camera see what's on the shelves of `floor`? Always on the floor
+ * it's on (and on the next one while an escalator lifts your eyes above its
+ * edge). Through the atrium you also see into the shops one floor up or down.
+ */
+export function seesStock(
+  floor: number,
+  layout: MallLayout,
+  x: number,
+  y: number,
+  z: number,
+): boolean {
+  const h = layout.floorHeight;
+  const bottom = floor * h;
+  if (y > bottom - 2 && y < bottom + h + 1) return true;
+  return (
+    floor >= 0 &&
+    y > 0 &&
+    y > bottom - h &&
+    y < bottom + h * 2 &&
+    nearAtrium(layout, x, z, ATRIUM_STOCK_VIEW)
+  );
+}
 const scratch = {
   matrix: new Matrix4(),
   position: new Vector3(),
@@ -277,15 +383,16 @@ const scratch = {
 };
 
 /**
- * Thousands of small boxes on the shelves in ONE draw call: an InstancedMesh
+ * Thousands of small boxes on the shelves in a few draw calls: an InstancedMesh
  * draws the same geometry many times, each copy with its own matrix and color.
  */
 function productMesh(
   products: readonly ProductBox[],
+  geometry: BufferGeometry,
   material: Material,
   floor: number,
 ): InstancedMesh {
-  const mesh = new InstancedMesh(unitBox(), material, products.length);
+  const mesh = new InstancedMesh(geometry, material, products.length);
   products.forEach((p, i) => {
     scratch.position.set(p.x, p.y, p.z);
     scratch.scale.set(p.sx, p.sy, p.sz);
@@ -380,13 +487,17 @@ function buildSignMesh(
     const hw = sign.width / 2;
     const hh = sign.height / 2;
     // Seen from the readable side, "left" is -X when facing +Z and +X when facing -Z.
-    const left = sign.x - hw * sign.facing;
-    const right = sign.x + hw * sign.facing;
+    // Signs across the concourse (axis 'x'): the same, turned by 90 degrees.
+    const across = sign.axis === 'x';
+    const at = (side: -1 | 1, y: number): [number, number, number] =>
+      across
+        ? [sign.x, y, sign.z - side * hw * sign.facing]
+        : [sign.x + side * hw * sign.facing, y, sign.z];
     const corners = [
-      [left, sign.y - hh, sign.z, u0, v0],
-      [right, sign.y - hh, sign.z, u1, v0],
-      [right, sign.y + hh, sign.z, u1, v1],
-      [left, sign.y + hh, sign.z, u0, v1],
+      [...at(-1, sign.y - hh), u0, v0],
+      [...at(1, sign.y - hh), u1, v0],
+      [...at(1, sign.y + hh), u1, v1],
+      [...at(-1, sign.y + hh), u0, v1],
     ] as const;
     corners.forEach(([x, y, z, u, v], c) => {
       positions.set([x, y, z], (i * 4 + c) * 3);

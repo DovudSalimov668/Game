@@ -1968,13 +1968,13 @@ kbd {
 }
 
 #hud-killfeed {
+  /* Top left (Phase 8): the middle has the timer, location and score now. */
   position: absolute;
-  top: 52px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 14px;
+  left: 14px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 3px;
   pointer-events: none;
 }
@@ -2366,4 +2366,222 @@ kbd {
   #customizer-canvas {
     height: 300px;
   }
+}
+
+/* ------------------------------------------------ Phase 8: Mall Mayhem --- */
+
+/* Top middle, from top to bottom: timer, location, score, then toasts. */
+.score-line:not([hidden]) ~ #hud-toasts {
+  top: 132px;
+}
+
+.score-line {
+  position: absolute;
+  top: 93px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* The mall PA: a wide banner that slides in under the timer. */
+.pa {
+  position: absolute;
+  z-index: 1;
+  top: max(176px, 24%);
+  left: 50%;
+  transform: translateX(-50%);
+  /* max-content: without it the browser only uses the space right of the middle. */
+  width: max-content;
+  max-width: min(760px, 90vw);
+  padding: 14px 28px;
+  border-radius: 12px;
+  background: rgba(8, 10, 20, 0.88);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 34px rgba(79, 209, 255, 0.35);
+  font-size: 24px;
+  font-weight: 700;
+  text-align: center;
+  animation: pa-in 0.35s ease-out;
+}
+
+.pa-warning {
+  border-color: var(--warn);
+  box-shadow: 0 0 34px rgba(255, 179, 71, 0.4);
+}
+
+.pa-danger {
+  border-color: var(--bad);
+  box-shadow: 0 0 34px rgba(255, 90, 110, 0.45);
+}
+
+@keyframes pa-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -18px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa {
+    animation: none;
+  }
+}
+
+.aim.hold.locked {
+  border-color: var(--bad);
+}
+
+#scoreboard,
+#results {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 7;
+}
+
+#scoreboard[hidden],
+#results[hidden] {
+  display: none;
+}
+
+#scoreboard {
+  pointer-events: none;
+}
+
+.scoreboard-card,
+.results-card {
+  background: rgba(10, 14, 26, 0.94);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--glow);
+}
+
+.scoreboard-card {
+  width: min(680px, 94vw);
+  padding: 18px 24px;
+}
+
+.scoreboard-card h2 {
+  margin: 0 0 10px;
+  color: var(--accent-2);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#scoreboard table,
+#results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+#scoreboard th,
+#results th {
+  padding: 6px 8px;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+#scoreboard td,
+#results td {
+  padding: 7px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+#scoreboard .num,
+#results .num {
+  font-family: var(--mono);
+  text-align: right;
+}
+
+#scoreboard .name,
+#results .name {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+#scoreboard .score,
+#results .score {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+#scoreboard tr.me,
+#results tr.me {
+  background: rgba(79, 209, 255, 0.1);
+}
+
+#scoreboard .streak {
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#results {
+  background: rgba(6, 8, 16, 0.72);
+}
+
+.results-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(980px, 95vw);
+  max-height: 95vh;
+  padding: 18px 26px 22px;
+  overflow: auto;
+}
+
+.results-card h1 {
+  margin: 0;
+  text-align: center;
+  font-size: 26px;
+  color: #ffd43b;
+}
+
+.results-card h2 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.results-podium {
+  display: block;
+  width: 100%;
+  height: clamp(160px, 32vh, 340px);
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #131a30;
+}
+
+.results-scroll {
+  /* Never squeezed: on a small window the whole card scrolls, not just this table. */
+  flex: none;
+  overflow-x: auto;
+}
+
+.results-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+#results-close {
+  align-self: center;
+  min-width: 220px;
 }

@@ -30,7 +30,9 @@ export class Sfx {
     gain = 1,
   ): void {
     const ctx = this.audio();
-    if (!ctx || this.volume <= 0) return;
+    // Too quiet to hear (far away). An exponential ramp to exactly 0 is an
+    // error in Web Audio, and that would skip the rest of this tick's effects.
+    if (!ctx || this.volume <= 0 || gain <= 0.01) return;
     const t = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const amp = ctx.createGain();
@@ -196,13 +198,16 @@ export class Sfx {
     this.sweep(1200, 2400, 0.08, 'square', 0.3 * gain);
   }
 
-  /** A robot attacking: vacuum nibble, mannequin grab, Mech slam. */
+  /** A robot attacking: vacuum nibble, mannequin grab, a boss slam or mop sweep. */
   robotAttack(kind: string, gain = 1): void {
     if (kind === 'vacuum') this.beep(520, 0.05, 0, 'square', 0.4 * gain);
     else if (kind === 'mannequin') this.noise(0.1, 1200, 0.6 * gain);
     else if (kind === 'mech') {
       this.noise(0.4, 400, 1.2 * gain);
       this.beep(45, 0.35, 0, 'sine', gain);
+    } else if (kind === 'janitor') {
+      this.noise(0.35, 1400, 0.9 * gain);
+      this.beep(70, 0.25, 0, 'sine', 0.8 * gain);
     }
   }
 
@@ -213,8 +218,49 @@ export class Sfx {
 
   /** A robot breaking apart. */
   robotDown(kind: string, gain = 1): void {
-    this.noise(kind === 'mech' ? 0.9 : 0.3, kind === 'mech' ? 600 : 2500, gain);
-    this.sweep(kind === 'mech' ? 300 : 900, 60, 0.4, 'square', 0.4 * gain);
+    const boss = kind === 'mech' || kind === 'janitor';
+    this.noise(boss ? 0.9 : 0.3, boss ? 600 : 2500, gain);
+    this.sweep(boss ? 300 : 900, 60, 0.4, 'square', 0.4 * gain);
+  }
+
+  // -------------------------------------------------- Phase 8: Mall Mayhem ---
+
+  /** The PA: "ding-dong" before an announcement. */
+  announce(urgent: boolean): void {
+    const notes = urgent ? [880, 698, 880, 698] : [784, 988, 1175];
+    notes.forEach((f, i) => this.beep(f, 0.3, i * 0.18, 'sine', 0.9));
+  }
+
+  /** Wood cracking open. */
+  unbox(gain = 1): void {
+    this.noise(0.18, 1800, 0.9 * gain);
+    this.noise(0.25, 700, 0.7 * gain, 0.09);
+    this.beep(660, 0.12, 0.16, 'triangle', 0.5 * gain);
+    this.beep(990, 0.18, 0.24, 'triangle', 0.5 * gain);
+  }
+
+  /** A wet blob flying. */
+  soap(gain = 1): void {
+    this.sweep(260, 760, 0.3, 'sine', 0.7 * gain);
+  }
+
+  /** The Janitor enters its next phase: a low alarm. */
+  bossPhase(gain = 1): void {
+    for (let i = 0; i < 3; i++) this.beep(196, 0.22, i * 0.28, 'sawtooth', 0.7 * gain);
+    this.noise(0.8, 500, 0.6 * gain);
+  }
+
+  /** The hidden door sliding open. */
+  secretDoor(): void {
+    this.sweep(60, 180, 0.9, 'sawtooth', 0.5);
+    [523, 784, 1047].forEach((f, i) => this.beep(f, 0.3, 0.7 + i * 0.12, 'triangle', 0.7));
+  }
+
+  /** The results screen. */
+  fanfare(): void {
+    [523, 523, 523, 698, 880, 784, 880, 1047].forEach((f, i) =>
+      this.beep(f, i === 7 ? 0.6 : 0.18, i * 0.15, 'square', 0.7),
+    );
   }
 
   /** A tone that glides from one pitch to another. */

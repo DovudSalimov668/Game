@@ -1,5 +1,6 @@
 import { Color, Group, type Camera } from 'three';
 import {
+  isBoss,
   ROBOT_DEFS,
   ROBOT_KINDS,
   ROBOT_STATE,
@@ -44,6 +45,8 @@ interface ClientRobot {
   tagUntil: number;
   attackAt: number;
   windupAt: number;
+  /** The Janitor: when it last threw soap. */
+  soapAt: number;
   walk: number;
   speed: number;
   lastX: number;
@@ -58,6 +61,7 @@ const TAG_HEIGHT: Record<RobotKind, number> = {
   drone: 0.55,
   mannequin: 2.2,
   mech: 3.4,
+  janitor: 3.7,
 };
 const ROBOT_TAG_COLOR = '#ff8787';
 const scratch: Sample = { t: 0, x: 0, y: 0, z: 0, yaw: 0 };
@@ -99,6 +103,7 @@ export class RobotsView {
           tagUntil: 0,
           attackAt: 0,
           windupAt: 0,
+          soapAt: 0,
           walk: 0,
           speed: 0,
           lastX: x,
@@ -127,10 +132,16 @@ export class RobotsView {
     if (r) r.attackAt = performance.now();
   }
 
-  /** The Mech is about to charge. */
+  /** A boss is about to charge. */
   windup(id: number): void {
     const r = this.robots.get(id);
     if (r) r.windupAt = performance.now();
+  }
+
+  /** The Janitor threw soap: its nozzle arm swings up. */
+  threwSoap(id: number): void {
+    const r = this.robots.get(id);
+    if (r) r.soapAt = performance.now();
   }
 
   /** Where a robot is drawn right now (for positional sounds). */
@@ -161,10 +172,10 @@ export class RobotsView {
     });
   }
 
-  /** The Mech, if it's close and either after someone or hurt: the HUD shows a boss bar. */
+  /** The nearest boss that's after someone or hurt: the HUD shows its health bar. */
   boss(x: number, y: number, z: number): BossInfo | null {
     for (const r of this.robots.values()) {
-      if (r.kind !== 'mech') continue;
+      if (!isBoss(r.kind)) continue;
       const s = r.samples[r.samples.length - 1]!;
       if (Math.hypot(s.x - x, s.y - y, s.z - z) > 35) continue;
       const hunting =
@@ -173,7 +184,11 @@ export class RobotsView {
         r.state === ROBOT_STATE.windup ||
         r.state === ROBOT_STATE.charge;
       if (!hunting && r.hp >= r.maxHp) continue;
-      return { name: ROBOT_DEFS.mech.name, hp: r.hp, maxHp: r.maxHp, hunting };
+      const def = ROBOT_DEFS[r.kind];
+      // The Janitor's name shows its phase: "The Janitor Unit · Wet Floor".
+      const phase = def.phases?.[r.extra - 1]?.name;
+      const name = phase ? `${def.name} · ${phase}` : def.name;
+      return { name, hp: r.hp, maxHp: r.maxHp, hunting };
     }
     return null;
   }
@@ -292,6 +307,40 @@ export class RobotsView {
         const hunting = r.state >= ROBOT_STATE.alert && r.state !== ROBOT_STATE.return && !stunned;
         if (winding) p.light.color.set(Math.floor(now / 80) % 2 ? '#ffffff' : '#ff2020');
         else if (hunting) p.light.color.set(Math.floor(now / 250) % 2 ? '#ff2a2a' : '#2a6bff');
+        break;
+      }
+      case 'janitor': {
+        const j = p.joints;
+        const winding = r.state === ROBOT_STATE.windup;
+        const charging = r.state === ROBOT_STATE.charge;
+        // The angrier (phase 1-3), the faster its brushes.
+        const spin = stunned ? 1 : (charging ? 26 : 5 + r.speed * 3) * (0.7 + r.extra * 0.3);
+        for (const brush of p.spinners) brush.rotation.y += spin * dt;
+        const shake = winding
+          ? Math.sin(now / 18) * 0.05
+          : r.extra >= 3
+            ? Math.sin(now / 40) * 0.015
+            : 0;
+        p.body.position.x = shake;
+        j.torso!.rotation.x = charging ? -0.35 : winding ? 0.22 : Math.sin(now / 900) * 0.03;
+        j.head!.rotation.y = stunned ? now / 200 : Math.sin(now / 1300) * 0.25;
+        // Mop sweep: a wide swing across the front.
+        let swing = 0.35;
+        let across = 0;
+        if (sinceAttack < 0.6) {
+          const t = sinceAttack / 0.6;
+          swing = 1.25;
+          across = Math.cos(t * Math.PI) * 1.15;
+        } else if (charging) swing = 1.1;
+        j.mop!.rotation.x += (swing - j.mop!.rotation.x) * Math.min(1, dt * 14);
+        j.mop!.rotation.y += (across - j.mop!.rotation.y) * Math.min(1, dt * 18);
+        const sinceSoap = (now - r.soapAt) / 1000;
+        const throwing = sinceSoap < 0.7 ? Math.sin((sinceSoap / 0.7) * Math.PI) * 2.3 : 0.15;
+        j.nozzle!.rotation.x += (throwing - j.nozzle!.rotation.x) * Math.min(1, dt * 16);
+        const hunting = r.state >= ROBOT_STATE.alert && r.state !== ROBOT_STATE.return && !stunned;
+        if (winding) p.light.color.set(Math.floor(now / 80) % 2 ? '#ffffff' : '#ff7a00');
+        else if (hunting)
+          p.light.color.set(['#ffd23f', '#ff8c1a', '#ff2020'][r.extra - 1] ?? '#ffd23f');
         break;
       }
     }

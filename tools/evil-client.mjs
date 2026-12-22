@@ -1,4 +1,4 @@
-// A deliberately "evil" client for security testing (updated for Phase 7).
+// A deliberately "evil" client for security testing (updated for Phase 8).
 // It skips the browser and sends hand-crafted messages, exactly like a cheater
 // could from DevTools, then prints how the server reacts.
 //
@@ -13,7 +13,9 @@ import { io } from 'socket.io-client';
 
 const url = process.argv[2] ?? 'http://localhost:3000';
 const socket = io(url, { transports: ['websocket'], reconnection: false });
-const PROTOCOL = 8; // PROTOCOL_VERSION in shared/src/constants.ts
+const PROTOCOL = 9; // PROTOCOL_VERSION in shared/src/constants.ts
+/** Where the height sits in a robot's snapshot array (RobotTuple in shared/src/types/messages.ts). */
+const ROBOT_Y = 3;
 
 /** A valid Phase 7 character. The attacks below break one field at a time. */
 const LOOK = {
@@ -112,9 +114,20 @@ socket.on('connect', async () => {
   );
 
   let lastState = null;
+  let holds = 0;
+  const farRobots = new Set();
   socket.on('snapshot', (snap) => {
     if (snap.you) lastState = snap.you.state;
+    if (snap.you?.hold) holds++;
+    for (const robot of snap.robots ?? []) {
+      const gap = Math.floor(robot[ROBOT_Y] / 5 + 0.1) - Math.floor((lastState?.y ?? 0) / 5 + 0.1);
+      if (Math.abs(gap) > 1) farRobots.add(robot[0]);
+    }
   });
+  let mall = { openedBoxes: [], serverRoomOpen: false };
+  socket.on('mallState', (state) => (mall = state));
+  let scores = [];
+  socket.on('scores', (payload) => (scores = payload.rows));
   const matchStarted = new Promise((resolve) => socket.once('matchStart', resolve));
   let worldItems = [];
   let inventoryUpdates = 0;
@@ -296,6 +309,49 @@ socket.on('connect', async () => {
     await lastNotice('kill myself with /hurt 1000 (cheat)', () =>
       socket.emit('adminCommand', { command: 'hurt', amount: 1000 }),
     );
+
+    // --- Phase 8: sealed boxes, the Server Room and the score. ---
+    // We only say WHICH box; the server measures the distance and the 2 seconds.
+    // 40 boxes in the mall, and we stand next to none of them.
+    for (let id = 0; id < 6; id++) socket.emit('interact', { kind: 'box', id });
+    await wait(400);
+    line(
+      'open sealed boxes from across the mall',
+      holds === 0 && mall.openedBoxes.length === 0 ? 'refused' : 'ACCEPTED (bug!)',
+    );
+    await wait(1200); // let the rate limit recover, so the next checks are really about the content
+    socket.emit('interact', { kind: 'door', id: 0 });
+    await wait(300);
+    line(
+      'open the Server Room without the keycard',
+      holds === 0 && !mall.serverRoomOpen ? 'refused' : 'ACCEPTED (bug!)',
+    );
+    socket.emit('interact', { kind: 'box', id: -1 });
+    socket.emit('interact', { kind: 'box', id: 1e9 });
+    socket.emit('interact', { kind: '__proto__', id: 0 });
+    socket.emit('interact', 'open everything');
+    socket.emit('stopInteract', { junk: true });
+    await wait(300);
+    line('interact with fake ids and kinds', holds === 0 ? 'ignored' : 'ACCEPTED (bug!)');
+    for (let i = 0; i < 60; i++) socket.emit('interact', { kind: 'box', id: i % 40 });
+    await wait(400);
+    line('try all 40 boxes in one burst', `${holds} started (rate limit + range check)`);
+    await lastNotice('close the mall early (/time 5)', () =>
+      socket.emit('adminCommand', { command: 'time', seconds: 5 }),
+    );
+    socket.emit('scores', { rows: [{ id: me?.yourId, score: 99999 }] });
+    await wait(700);
+    const mine = scores.find((row) => row.id === me?.yourId)?.score ?? 0;
+    line('send my own score (99999)', `ignored: the server says ${mine}`);
+    // Known limit (docs/SECURITY.md, "Loot ESP"): these two lines measure what a
+    // modified client can see. Items: everything. Players and robots: only what
+    // could be in view from this floor.
+    const myFloor = Math.floor(((lastState?.y ?? 0) + 0.5) / 5);
+    const elsewhere = worldItems.filter(
+      (w) => Math.abs(Math.floor((w.y + 0.01) / 5) - myFloor) > 1,
+    );
+    line('see items through walls', `possible: ${elsewhere.length} items 2+ floors away are known`);
+    line('see robots 2+ floors away', `${farRobots.size} seen (only through the atrium)`);
 
     // --- Phase 7: no changing clothes in the middle of a fight. ---
     socket.emit('customizeUpdate', { ...LOOK, body: 'bulky' });

@@ -122,13 +122,94 @@
         "knockback": 9,
         "crashStun": 1.5
       },
-      "leash": 22,
+      "leash": 24,
       "patrolRadius": 5,
       "respawnSeconds": 180,
       "drops": {
         "count": [3, 3],
         "tier": [4, 5],
         "quantumChance": 0.2,
+        "zones": ["pc", "solar", "drones", "mobile"],
+        "chance": 1
+      },
+      "score": 120
+    },
+    "janitor": {
+      "name": "The Janitor Unit",
+      "hp": 1100,
+      "hpPerPlayer": 200,
+      "armor": 45,
+      "radius": 1.2,
+      "height": 3.3,
+      "walkSpeed": 1.7,
+      "chaseSpeed": 3.4,
+      "sight": 26,
+      "fov": 360,
+      "hearing": 0.8,
+      "attack": {
+        "name": "mop sweep",
+        "damage": 24,
+        "rate": 0.6,
+        "range": 3.1
+      },
+      "charge": {
+        "name": "floor polish",
+        "damage": 34,
+        "speed": 11,
+        "seconds": 1.4,
+        "windup": 1.0,
+        "minRange": 6,
+        "maxRange": 18,
+        "cooldown": 7,
+        "hitRadius": 1.6,
+        "knockback": 10,
+        "crashStun": 2
+      },
+      "soap": {
+        "damage": 7,
+        "slow": 0.45,
+        "radius": 2.4,
+        "seconds": 9,
+        "throwSeconds": 0.9,
+        "cooldown": 5,
+        "range": 17
+      },
+      "phases": [
+        {
+          "above": 0.6,
+          "name": "Night Shift",
+          "speed": 1,
+          "rate": 1,
+          "charge": false,
+          "soapThrows": 1,
+          "summon": 0
+        },
+        {
+          "above": 0.3,
+          "name": "Wet Floor",
+          "speed": 1.15,
+          "rate": 1.25,
+          "charge": true,
+          "soapThrows": 2,
+          "summon": 3
+        },
+        {
+          "above": 0,
+          "name": "Deep Clean",
+          "speed": 1.35,
+          "rate": 1.6,
+          "charge": true,
+          "soapThrows": 4,
+          "summon": 4
+        }
+      ],
+      "leash": 26,
+      "patrolRadius": 5,
+      "respawnSeconds": 240,
+      "drops": {
+        "count": [4, 4],
+        "tier": [4, 5],
+        "quantumChance": 0.35,
         "zones": ["pc", "solar", "drones", "mobile"],
         "chance": 1
       },
@@ -160,23 +241,27 @@
   },
   "population": {
     "vacuumGroups": {
-      "base": 1,
+      "base": 3,
       "perPlayer": 0.5
     },
     "vacuumGroupSize": [3, 4],
     "drones": {
-      "base": 1,
+      "base": 3,
       "perPlayer": 0.5
     },
     "mannequins": {
-      "base": 2,
-      "perPlayer": 0.34
+      "base": 4,
+      "perPlayer": 0.67
     },
     "mechs": {
       "base": 1,
       "perPlayer": 0
     },
-    "maxRobots": 40
+    "janitors": {
+      "base": 1,
+      "perPlayer": 0
+    },
+    "maxRobots": 60
   },
   "ai": {
     "reactionSeconds": 0.35,

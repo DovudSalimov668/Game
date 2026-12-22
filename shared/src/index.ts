@@ -13,6 +13,8 @@ export * from './logic/inventory';
 export * from './logic/status';
 export * from './logic/combat';
 export * from './logic/robots';
+export * from './logic/score';
+export * from './logic/interact';
 export * from './logic/pickup';
 export * from './physics/geometry';
 export * from './physics/collisionWorld';

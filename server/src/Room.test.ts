@@ -2,7 +2,9 @@ import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   DEFAULT_APPEARANCE,
+  generateMall,
   PROTOCOL_VERSION,
+  type AnnouncePayload,
   type Appearance,
   type ChatMessage,
   type ClientToServerEvents,
@@ -10,7 +12,10 @@ import {
   type InventoryPayload,
   type ItemEventPayload,
   type LobbyState,
+  type MallStatePayload,
+  type MatchEndPayload,
   type MatchStartPayload,
+  type ScoresPayload,
   type ServerNoticePayload,
   type ServerToClientEvents,
   type SnapshotPayload,
@@ -289,7 +294,10 @@ describe('Room', () => {
     const late = await join('Late');
     const lateStart = next(late.client, 'matchStart');
     late.client.emit('joinMatch');
-    await lateStart;
+    const { spawn } = (await lateStart) as MatchStartPayload;
+    // The mall has five floors: the host goes to where the newcomer is.
+    const command = { command: 'tp', x: spawn.x + 1, y: spawn.y, z: spawn.z } as const;
+    host.client.emit('adminCommand', command);
     const snap = (await next(
       host.client,
       'snapshot',
@@ -445,5 +453,76 @@ describe('Room', () => {
     const notice = next(client, 'serverNotice');
     client.emit('adminCommand', { command: 'give', defId: 'gpu' });
     expect(((await notice) as ServerNoticePayload).message).toContain('cheats are off');
+  });
+
+  // ------------------------------------------------- Mall Mayhem (Phase 8) --
+
+  it('a match sends the scoreboard and the PA, and ends with all results', async () => {
+    const host = await joinWith('Host', LOOK);
+    const guest = await join('Guest');
+    guest.client.emit('setReady', true);
+    await next(
+      host.client,
+      'lobbyState',
+      (s: LobbyState) => s.players.find((p) => p.id === guest.id)?.ready === true,
+    );
+    const hello = next(guest.client, 'announce');
+    const board = next(guest.client, 'scores', (s: ScoresPayload) => s.rows.length === 2);
+    const state = next(guest.client, 'mallState');
+    host.client.emit('startMatch');
+    expect(((await hello) as AnnouncePayload).text).toMatch(/10 minutes/);
+    expect(((await board) as ScoresPayload).rows.every((r) => r.score === 0)).toBe(true);
+    expect(await state).toEqual({ openedBoxes: [], serverRoomOpen: false });
+
+    const over = next(guest.client, 'matchEnd');
+    host.client.emit('adminCommand', { command: 'endMatch' });
+    const end = (await over) as MatchEndPayload;
+    expect(end.reason).toBe('host');
+    expect(end.results).toHaveLength(2);
+    // Enough to draw the podium: names, colors and characters.
+    expect(end.results.find((r) => r.name === 'Host')).toMatchObject({
+      appearance: LOOK,
+      score: 0,
+      isBot: false,
+    });
+  });
+
+  it('/time moves the end of the match for everyone', async () => {
+    const { client } = await startSolo();
+    const update = next(client, 'lobbyState', (s: LobbyState) => s.matchEndsAt !== null);
+    client.emit('adminCommand', { command: 'time', seconds: 30 });
+    const now = await client.timeout(1000).emitWithAck('ping', 0);
+    const left = (((await update) as LobbyState).matchEndsAt ?? 0) - now;
+    expect(left).toBeGreaterThan(28_000);
+    expect(left).toBeLessThanOrEqual(30_100);
+  });
+
+  it('opening the Server Room over the network: refused without a card, then opens for all', async () => {
+    const { client } = await startSolo();
+    const door = generateMall('overclock').secretDoor;
+    client.emit('adminCommand', { command: 'robots', mode: 'off' });
+    client.emit('adminCommand', {
+      command: 'tp',
+      x: door.minX - 0.8,
+      y: door.minY,
+      z: (door.minZ + door.maxZ) / 2,
+    });
+    await sleep(60);
+    const refused = next(client, 'serverNotice', (n: ServerNoticePayload) =>
+      /keycard/i.test(n.message),
+    );
+    client.emit('interact', { kind: 'door', id: 0 });
+    await refused;
+    client.emit('adminCommand', { command: 'give', defId: 'server_keycard' });
+    await next(client, 'inventory', (i: InventoryPayload) => i.items.length > 0);
+    const opened = next(client, 'mallState', (s: MallStatePayload) => s.serverRoomOpen, 4000);
+    client.emit('interact', { kind: 'door', id: 0 });
+    await opened;
+    // Garbage and spam don't hurt anything.
+    client.emit('interact', { kind: 'box', id: -1 });
+    client.emit('interact', null as never);
+    for (let k = 0; k < 40; k++) client.emit('interact', { kind: 'box', id: k });
+    client.emit('stopInteract');
+    expect(await client.timeout(1000).emitWithAck('ping', 0)).toBeGreaterThan(0);
   });
 });

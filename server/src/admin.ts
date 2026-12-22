@@ -13,6 +13,8 @@ export interface AdminActions {
   /** Phase 6 test cheats: a robot in front of you; robots on/off/clear. */
   spawnRobot(kind: RobotKind): string;
   robots(mode: 'on' | 'off' | 'clear'): string;
+  /** Phase 8 test cheat: seconds until the match ends. */
+  time(seconds: number): string;
 }
 
 /**
@@ -43,5 +45,7 @@ export function runAdminCommand(command: AdminCommand, actions: AdminActions): s
       return actions.spawnRobot(command.kind);
     case 'robots':
       return actions.robots(command.mode);
+    case 'time':
+      return actions.time(command.seconds);
   }
 }
