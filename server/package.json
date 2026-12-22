@@ -1,17 +1,17 @@
 {
   "name": "@overclock/server",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
-  "description": "Authoritative game server: HTTP + Socket.IO, serves the built client on the LAN.",
+  "description": "Authoritative game server: HTTP + Socket.IO, runs on the host's laptop.",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --clear-screen=false src/index.ts --dev",
-    "build": "tsc --noEmit -p . && node build.mjs",
+    "dev": "tsx watch src/index.ts --dev",
+    "build": "node build.mjs",
     "start": "node --enable-source-maps dist/index.js",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@overclock/shared": "0.0.0",
+    "@overclock/shared": "*",
     "express": "^5.3.0",
     "qrcode-terminal": "^0.12.0",
     "socket.io": "^4.8.4",
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
     "@types/qrcode-terminal": "^0.12.2",
     "esbuild": "^0.28.2",
     "socket.io-client": "^4.8.4",

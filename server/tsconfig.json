@@ -1,7 +1,8 @@
 {
-  // Server code runs in Node, so it gets Node's types (process, Buffer, node:* modules).
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
+    "lib": ["ES2022"],
+    // Node's own APIs (http, os, fs...). No DOM: the server has no window.
     "types": ["node"]
   },
   "include": ["src"]

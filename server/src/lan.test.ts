@@ -1,86 +1,75 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { listLanAddresses } from './lan';
+import { rankLanAddresses } from './lan';
 
 function ipv4(address: string, internal = false): NetworkInterfaceInfo {
   return {
     address,
-    netmask: '255.255.255.0',
     family: 'IPv4',
-    mac: '00:00:00:00:00:00',
     internal,
-    cidr: `${address}/24`,
-  };
-}
-
-function ipv6(address: string): NetworkInterfaceInfo {
-  return {
-    address,
-    netmask: 'ffff:ffff:ffff:ffff::',
-    family: 'IPv6',
+    netmask: '255.255.255.0',
     mac: '00:00:00:00:00:00',
-    internal: false,
-    cidr: `${address}/64`,
-    scopeid: 0,
+    cidr: null,
   };
 }
 
-describe('listLanAddresses', () => {
-  it('puts the real Wi-Fi adapter first on a typical Windows laptop', () => {
-    const result = listLanAddresses({
-      'vEthernet (WSL)': [ipv4('172.20.112.1')],
-      'Ethernet 3': [ipv4('192.168.56.1')], // VirtualBox host-only often looks like this
-      'VirtualBox Host-Only Network': [ipv4('192.168.99.1')],
-      'Wi-Fi': [ipv6('fe80::1'), ipv4('192.168.1.42')],
+describe('rankLanAddresses', () => {
+  it('puts Wi-Fi first and virtual adapters last (typical Windows laptop)', () => {
+    const ranked = rankLanAddresses({
+      'vEthernet (WSL)': [ipv4('172.29.80.1')],
       'Loopback Pseudo-Interface 1': [ipv4('127.0.0.1', true)],
+      'VirtualBox Host-Only Network': [ipv4('192.168.56.1')],
+      'Wi-Fi': [
+        ipv4('192.168.1.42'),
+        {
+          address: 'fe80::1',
+          family: 'IPv6',
+          internal: false,
+          netmask: 'ffff::',
+          mac: '',
+          cidr: null,
+          scopeid: 0,
+        },
+      ],
+      Ethernet: [ipv4('169.254.10.20')],
     });
-    expect(result[0]?.address).toBe('192.168.1.42');
-    expect(result[0]?.interfaceName).toBe('Wi-Fi');
-    expect(result[0]?.likelyVirtual).toBe(false);
+
+    expect(ranked.map((a) => a.address)).toEqual([
+      '192.168.1.42',
+      '172.29.80.1',
+      '192.168.56.1',
+      '169.254.10.20',
+    ]);
+    expect(ranked[0]?.kind).toBe('wifi');
+    expect(ranked.find((a) => a.address === '172.29.80.1')?.kind).toBe('virtual');
+    expect(ranked.find((a) => a.address === '169.254.10.20')?.kind).toBe('link-local');
   });
 
-  it('marks WSL, VirtualBox, Docker and VPN adapters as virtual and sorts them last', () => {
-    const result = listLanAddresses({
-      'vEthernet (WSL)': [ipv4('172.20.112.1')],
-      'VirtualBox Host-Only Network': [ipv4('192.168.99.1')],
-      docker0: [ipv4('172.17.0.1')],
-      Tailscale: [ipv4('100.101.102.103')],
-      'Wi-Fi': [ipv4('10.0.0.5')],
-    });
-    expect(result[0]?.address).toBe('10.0.0.5');
-    const virtualNames = result.filter((a) => a.likelyVirtual).map((a) => a.interfaceName);
-    expect(virtualNames).toEqual(
-      expect.arrayContaining([
-        'vEthernet (WSL)',
-        'VirtualBox Host-Only Network',
-        'docker0',
-        'Tailscale',
-      ]),
-    );
-  });
-
-  it('treats a 100.64/10 address as VPN even with a neutral adapter name', () => {
-    const [entry] = listLanAddresses({ 'Local Area Connection': [ipv4('100.64.1.2')] });
-    expect(entry?.likelyVirtual).toBe(true);
-  });
-
-  it('skips loopback, IPv6 and 169.254.x.x (failed DHCP) addresses', () => {
-    const result = listLanAddresses({
+  it('skips loopback and IPv6', () => {
+    const ranked = rankLanAddresses({
       lo: [ipv4('127.0.0.1', true)],
-      'Wi-Fi': [ipv6('fe80::abcd'), ipv4('169.254.10.20')],
+      wlan0: [
+        {
+          address: '::1',
+          family: 'IPv6',
+          internal: false,
+          netmask: '',
+          mac: '',
+          cidr: null,
+          scopeid: 0,
+        },
+      ],
     });
-    expect(result).toEqual([]);
+    expect(ranked).toEqual([]);
   });
 
-  it('prefers Wi-Fi over Ethernet when both are real', () => {
-    const result = listLanAddresses({
-      eth0: [ipv4('192.168.0.10')],
-      wlan0: [ipv4('192.168.0.11')],
+  it('recognises Linux and macOS adapter names', () => {
+    const ranked = rankLanAddresses({
+      docker0: [ipv4('172.17.0.1')],
+      wlp2s0: [ipv4('10.0.0.5')],
+      en0: [ipv4('10.0.0.6')],
     });
-    expect(result.map((a) => a.interfaceName)).toEqual(['wlan0', 'eth0']);
-  });
-
-  it('handles adapters with undefined info lists', () => {
-    expect(listLanAddresses({ ghost: undefined })).toEqual([]);
+    expect(ranked[0]).toMatchObject({ address: '10.0.0.5', kind: 'wifi' });
+    expect(ranked.at(-1)).toMatchObject({ address: '172.17.0.1', kind: 'virtual' });
   });
 });

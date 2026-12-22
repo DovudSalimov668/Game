@@ -1,124 +1,141 @@
-/**
- * The output of the mall generator: a plain-data description of the whole mall.
- *
- * It's deliberately split in two:
- *   - `colliders` + `ramps`: everything movement needs (used by client AND server)
- *   - everything else: what the client needs to DRAW the mall
- * The server never builds meshes; it only uses the collision part.
- */
-import type { Box, Ramp } from '../logic/collision';
-import type { Rect } from './rects';
-import type { FixtureStyle, ZoneId } from './zones';
+import type { Ramp } from '../physics/collisionWorld';
+import type { Box, Rect } from '../physics/geometry';
 
-export type PieceKind =
+/** What a solid is (used for gameplay rules later, e.g. loot spawns on shelves). */
+export type SolidKind =
   | 'slab'
-  | 'exteriorWall'
-  | 'storeWall'
-  | 'pillar'
-  | 'header'
+  | 'wall'
+  | 'storefront'
   | 'glass'
-  | 'shutter'
-  | 'railing'
-  | 'skylight';
+  | 'shelf'
+  | 'counter'
+  | 'pillar'
+  | 'rail'
+  | 'escalator'
+  | 'kiosk'
+  | 'bench'
+  | 'planter'
+  | 'fountain'
+  | 'workbench';
 
-/** A simple box-shaped building part. `floor` is used for floor-based culling. */
-export interface Piece {
-  kind: PieceKind;
-  floor: number;
-  box: Box;
+/** How a box is drawn. The client maps each id to one Three.js material. */
+export type MaterialId =
+  | 'floor'
+  | 'concrete'
+  | 'paint'
+  | 'glass'
+  | 'metal'
+  | 'dark'
+  | 'wood'
+  | 'plant'
+  | 'shelf'
+  | 'water'
+  | 'light';
+
+/** A box you collide with. */
+export interface Solid extends Box {
+  readonly kind: SolidKind;
+  readonly material: MaterialId;
+  /** Tint (CSS hex). White = untinted. */
+  readonly color: string;
+  /** Collision-only boxes (e.g. escalator side panels drawn as slopes instead). */
+  readonly hidden?: boolean;
 }
 
-export interface StoreLayout {
-  id: number;
-  floor: number;
-  side: 'north' | 'south';
-  zone: ZoneId;
-  name: string;
-  /** Walkable floor area inside the walls. */
-  interior: Rect;
-  /** Z of the storefront's center line. */
-  frontZ: number;
-  /** Direction (along Z) from the storefront toward the corridor: -1 for the north row, +1 for the south row. */
-  facing: 1 | -1;
-  /** The open doorway, or null when the roll-down shutter is closed. */
-  entrance: { minX: number; maxX: number } | null;
-  /** Neon sign center position and size; it faces the corridor. */
-  sign: { x: number; y: number; z: number; width: number; height: number };
+/** A box that is only drawn, never collided with (light panels, water, plants). */
+export interface Decor extends Box {
+  readonly material: MaterialId;
+  readonly color: string;
 }
 
-/** A shelf, table, appliance row, workbench or arcade cabinet. Also a collider. */
-export interface FixtureLayout {
-  floor: number;
-  zone: ZoneId;
-  style: FixtureStyle;
-  box: Box;
+export type ZoneId =
+  | 'pc'
+  | 'mobile'
+  | 'solar'
+  | 'appliances'
+  | 'repair'
+  | 'arcade'
+  | 'audio'
+  | 'drones'
+  | 'supermarket';
+
+/** Loot tables: every store zone, plus the food stalls (the concourse kiosks). */
+export type LootZoneId = ZoneId | 'foodcourt';
+
+/**
+ * A place where the server may put an item (Phase 3). `x, y, z` is where the
+ * bottom of the item rests. Items sit just in front of a shelf face (as if on
+ * a shelf board), or on top of a counter or kiosk.
+ */
+export interface LootSpot {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly floor: number;
+  readonly zone: LootZoneId;
+  readonly surface: 'shelf' | 'counter' | 'kiosk';
 }
 
-export interface EscalatorLayout {
-  /** Floor at the bottom end. */
-  floor: number;
-  ramp: Ramp;
-  direction: 'up' | 'down';
-  /** Length of the flat plate in front of the bottom end. */
-  landingLength: number;
+export interface Store extends Rect {
+  readonly id: string;
+  readonly name: string;
+  readonly zone: ZoneId;
+  readonly floor: number;
+  /** Which side of the concourse the store is on; the shop window faces the other way. */
+  readonly side: 'north' | 'south';
+  readonly doorMinX: number;
+  readonly doorMaxX: number;
 }
 
-export type PropKind = 'fountain' | 'planter' | 'bench' | 'kiosk' | 'directory' | 'counter';
-
-export interface PropLayout {
-  kind: PropKind;
-  floor: number;
-  /** Center of the prop's base. */
-  x: number;
-  y: number;
-  z: number;
-  /** 0: long side along X. π/2: long side along Z. */
-  rotY: number;
-  /** Text shown on kiosks. */
-  label?: string;
-}
-
-export interface LightLayout {
-  floor: number;
-  x: number;
-  y: number;
-  z: number;
-  kind: 'corridor' | 'store';
-  /** After-hours mood: some panels flicker. */
-  flicker: boolean;
-}
-
-export interface ExitSignLayout {
-  floor: number;
-  x: number;
-  y: number;
-  z: number;
-  /** Direction (along X) the sign faces. */
-  facing: 1 | -1;
+/** A neon store sign, a flat panel facing +Z or -Z. */
+export interface Sign {
+  readonly text: string;
+  readonly color: string;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly width: number;
+  readonly height: number;
+  /** Direction the readable side faces along Z. */
+  readonly facing: 1 | -1;
 }
 
 export interface SpawnPoint {
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+}
+
+/**
+ * A Fusion Workbench (Phase 4): a table you walk up to and press F. The box is
+ * also a solid (kind "workbench"), so you can't walk through it.
+ */
+export interface Workbench extends Box {
+  readonly id: number;
+  readonly floor: number;
+  /** Center of the table top, where the sparks and the jackpot beam appear. */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** Where it stands: the atrium, or the id of the repair shop it's in. */
+  readonly place: string;
 }
 
 export interface MallLayout {
-  seed: number;
-  floorCount: number;
-  bounds: Rect;
-  atrium: Rect;
-  pieces: Piece[];
-  stores: StoreLayout[];
-  fixtures: FixtureLayout[];
-  escalators: EscalatorLayout[];
-  props: PropLayout[];
-  lights: LightLayout[];
-  exits: ExitSignLayout[];
-  spawnPoints: SpawnPoint[];
-  /** Every solid box in the mall. */
-  colliders: Box[];
-  /** Walkable slopes (escalators). */
-  ramps: Ramp[];
+  readonly seed: string;
+  readonly width: number;
+  readonly depth: number;
+  readonly floorHeight: number;
+  readonly floors: number;
+  readonly atrium: Rect;
+  readonly solids: readonly Solid[];
+  readonly decor: readonly Decor[];
+  readonly ramps: readonly Ramp[];
+  readonly stores: readonly Store[];
+  readonly signs: readonly Sign[];
+  readonly spawnPoints: readonly SpawnPoint[];
+  readonly lootSpots: readonly LootSpot[];
+  readonly workbenches: readonly Workbench[];
 }

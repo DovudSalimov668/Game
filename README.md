@@ -1,219 +1,190 @@
-# OVERCLOCK MALL
+# Overclock Mall
 
-A 3D, first/third-person **LAN multiplayer** scavenger-crafting-combat game that runs in the
-browser. One laptop hosts, everyone on the same Wi-Fi opens a URL, and nobody installs
-anything. You scavenge electronic parts in a gigantic after-hours megamall, fuse them into
-random, unique gadgets and weapons, and fight rogue mall robots and each other.
+A 3D first/third-person **LAN multiplayer** scavenger-crafting-combat game for the browser.
+2 to 4 friends (up to 8) explore a giant electronics megamall after closing time, scavenge parts,
+fuse them into random weapons and gadgets, eat samsa and chocolate milk, and fight robots and each
+other.
 
-> **Status: Phase 1 (movement + first mall).** Walk, sprint, jump and crouch through a
-> seeded, procedurally generated two-floor mall at night: atrium with escalators,
-> roughly 30–40 neon-lit stores in 8 zones, kiosks, a fountain and an F3 debug overlay. Multiplayer
-> movement arrives in Phase 2; for now every connected device shows up in the online count.
-> The full design is in [`GAME_PROMPT.md`](GAME_PROMPT.md).
+> **Status: Phase 6** (robots and AI). Stores are stocked with glowing parts and food; you pick
+> them up (E), carry them in a 30 kg backpack (Tab) and eat for buffs. At a Fusion Workbench (F)
+> any 2-4 parts fuse into a random, one-of-a-kind item: 44 item bases, 33 affixes, 12 legendary
+> jackpots. Equip what you fuse (8 slots) and fight: hitscan beams, arrows, drones, shotguns,
+> melee, grenades, turrets, portals, hover packs. Rogue robots roam the mall: robo-vacuum swarms,
+> security drones with spotlights and tasers, mannequins that move when you don't look, and the
+> Mall Cop Mech. They hear noise, chase you between floors and drop parts. The game is built phase
+> by phase (see `GAME_PROMPT.md`, Section 14; each phase has a guide in `docs/guides/`).
 
-## Requirements
+---
 
-| Tool        | Version                     | Install on Windows (PowerShell)    |
-| ----------- | --------------------------- | ---------------------------------- |
-| **Node.js** | 22.12+ (24 LTS recommended) | `winget install OpenJS.NodeJS.LTS` |
-| **npm**     | comes with Node             |                                    |
-| **Git**     | any recent                  | `winget install Git.Git`           |
+## 1. What you need
 
-After installing, **close and reopen** PowerShell so the new `PATH` is picked up, then check:
+| Tool    | Version                                 | Check with      | Install on Windows                 |
+| ------- | --------------------------------------- | --------------- | ---------------------------------- |
+| Node.js | **22.12 or newer** (24 LTS recommended) | `node -v`       | `winget install OpenJS.NodeJS.LTS` |
+| npm     | comes with Node                         | `npm -v`        | (installed with Node)              |
+| Git     | any recent                              | `git --version` | `winget install Git.Git`           |
+| Browser | Chrome, Edge or Firefox                 |                 |                                    |
+
+After installing anything, **close and reopen PowerShell** so it finds the new programs.
+
+## 2. Install (once)
+
+Open PowerShell **in the project folder** (the one with this README):
 
 ```powershell
-node --version
-npm --version
-git --version
-```
-
-Players need nothing but a modern browser: Chrome, Edge or Firefox on a laptop.
-
-## Quick start
-
-```powershell
-git clone https://github.com/DovudSalimov668/Game.git overclock-mall
-cd overclock-mall
 npm install
-npm run host
 ```
 
-The console prints something like:
+This downloads all libraries for the three workspaces (`shared`, `server`, `client`) into one
+`node_modules` folder.
 
-```
-  OVERCLOCK MALL  (host mode)
+## 3. Scripts
 
-  Players join at:  http://192.168.1.42:3000
-                     (Wi-Fi)
-  This laptop:       http://localhost:3000
-  Health check:      http://192.168.1.42:3000/healthz
-  [QR code]
-```
+Run all of these from the project root folder.
 
-Open the **Players join at** URL on every laptop (the host can use `http://localhost:3000`).
-Other laptops can only connect after the one-time firewall setup below.
+| Command              | What it does                                                                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run dev`        | Development mode: game server on port 3000 with auto-restart, plus Vite on port **5173** with hot reload. Open `http://localhost:5173`.                      |
+| `npm run host`       | **LAN party mode**: builds everything, then serves the game on port **3000** and prints the address + QR code for your friends.                              |
+| `npm start`          | Same as `host` but skips the build (use after you've built once).                                                                                            |
+| `npm run bots -- 4`  | Connects 4 fake players for load testing (up to 7 next to you). Add `--url http://IP:3000` to target another laptop, `--fight` to make them chase and punch. |
+| `npm run fusion-sim` | Simulates 10,000 fusions for four kinds of input and prints tiers, categories and jackpots. Add `-- --n 50000` or `-- --bias 0`.                             |
+| `npm run build`      | Type-check, then build the client (`client/dist`) and server (`server/dist`).                                                                                |
+| `npm test`           | Run all unit + integration tests once (Vitest).                                                                                                              |
+| `npm run test:watch` | Re-run tests whenever you save a file.                                                                                                                       |
+| `npm run lint`       | ESLint over the whole project.                                                                                                                               |
+| `npm run format`     | Auto-format every file with Prettier.                                                                                                                        |
+| `npm run check`      | Everything a CI server would check: types, lint, formatting, tests.                                                                                          |
 
-## Controls
+## 4. Hosting a LAN game
 
-Click **Click to play** to capture the mouse (Pointer Lock). **Esc** gives it back.
+1. Make sure your Wi-Fi network is set to **Private** and port 3000 is allowed in the firewall
+   (Section 5, one-time setup).
+2. Run `npm run host`.
+3. The console prints something like:
 
-| Key      | Action                                    |
-| -------- | ----------------------------------------- |
-| W A S D  | Move (arrow keys work too)                |
-| Mouse    | Look around                               |
-| Shift    | Sprint (uses stamina; the bar shows up)   |
-| Space    | Jump                                      |
-| C (hold) | Crouch                                    |
-| F3       | Debug overlay (FPS, position, draw calls) |
-| Esc      | Release the mouse                         |
+   ```text
+     Players join at:
+       http://192.168.1.42:3000   (Wi-Fi: Wi-Fi  <- give this one to your friends)
+   ```
 
-**Different mall:** add `?seed=` to the address, e.g. `http://localhost:3000/?seed=pizza-night`.
-The same seed gives the same mall on every laptop. The default seed is `overclock`.
+   plus a QR code. Friends on the **same Wi-Fi** open that address in their browser.
 
-## Scripts
+4. Press `Ctrl+C` to stop the server.
 
-Run these from the project root folder (the one containing this README).
+**Lobby.** Everyone enters a name and picks a color. The host (the player on the host laptop, or
+the first to join) picks the mall seed, match length (10 or 15 minutes) and robot difficulty (easy,
+normal or hard: robot health, damage, numbers and reaction time), and presses **Start** once
+everyone is **Ready**. Late joiners can jump into a
+running match. Host chat commands: `/end` ends the match, `/kick Name` removes a player.
 
-| Command              | What it does                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------- |
-| `npm run dev`        | Development: Vite client with hot reload on **:5173** + auto-restarting server on :3000 |
-| `npm run host`       | LAN party: production build, then one server on **:3000** that serves everything        |
-| `npm run build`      | Production build only (`client/dist` + `server/dist`)                                   |
-| `npm start`          | Start the already-built server (skips the build)                                        |
-| `npm test`           | Run all unit + integration tests once (Vitest)                                          |
-| `npm run test:watch` | Re-run tests on every file save                                                         |
-| `npm run typecheck`  | TypeScript check of every package                                                       |
-| `npm run lint`       | ESLint (type-aware rules, bans `innerHTML`)                                             |
-| `npm run format`     | Format all files with Prettier                                                          |
-| `npm run check`      | typecheck + lint + format check + tests: run before every commit                        |
+## 4b. Controls
 
-Use a different port with: `$env:PORT=3001; npm run host`
+| Key              | Action                                                                    |
+| ---------------- | ------------------------------------------------------------------------- |
+| Click            | Capture the mouse and play                                                |
+| W A S D          | Move                                                                      |
+| Mouse            | Look                                                                      |
+| Space            | Jump                                                                      |
+| Shift            | Sprint (uses stamina)                                                     |
+| C (hold)         | Crouch. Not Ctrl: Ctrl+W would close the browser tab.                     |
+| E                | Pick up the item you're looking at                                        |
+| Left mouse       | Attack (no weapon = fists)                                                |
+| Right mouse      | Aim: zoom, less spread, slower walk                                       |
+| Wheel / X        | Switch weapon                                                             |
+| R                | Vent weapon heat                                                          |
+| G / T            | Use gadget 1 / gadget 2                                                   |
+| Space in the air | Hover pack / Solar Wings                                                  |
+| Tab              | Backpack and equipment (double-click gear to equip)                       |
+| F                | Fusion Workbench (when you stand next to one)                             |
+| J                | Collection log                                                            |
+| 1-5              | Eat/drink the food on that hotbar slot                                    |
+| Q                | Drop one of the selected hotbar item (or the hovered one in the backpack) |
+| V                | First person / third person (over the shoulder)                           |
+| Enter            | Chat (Enter sends, Esc cancels)                                           |
+| F3               | Debug overlay (FPS, draw calls, position, seed, ping)                     |
+| Esc              | Release the mouse                                                         |
 
-## One-time Windows setup for LAN play
+**Mall seed.** Every player gets the same mall because the server sends only a seed. The host
+picks it in the lobby (the lobby background is a live preview). `$env:MALL_SEED="dushanbe"; npm start`
+changes the default the lobby starts with. `?name=Dovud` in the URL sets your name for that tab
+(handy for testing several tabs on one laptop).
 
-Other laptops can only reach the host if Windows allows it. Do both steps on the **host**
-laptop, in **PowerShell as Administrator** (Start menu → type "PowerShell" → right-click →
-_Run as administrator_).
+## 5. One-time Windows network setup (host laptop only)
 
-### 1. Set your Wi-Fi network to "Private"
+Open **PowerShell as Administrator** (Start menu → type "PowerShell" → right-click →
+"Run as administrator").
 
-Windows blocks incoming connections on "Public" networks.
+**a) Set your Wi-Fi to Private.** Windows blocks most incoming connections on "Public" networks.
 
 ```powershell
 Get-NetConnectionProfile
-```
-
-Look at `NetworkCategory`. If it says `Public`, change it (use the `InterfaceAlias` shown,
-usually `Wi-Fi`):
-
-```powershell
+# Look at "InterfaceAlias" (usually "Wi-Fi") and "NetworkCategory".
 Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private
 ```
 
-Or with the mouse: **Settings → Network & internet → Wi-Fi → (your network) → Network
-profile type → Private network**.
+Or by clicking: Settings → Network & internet → Wi-Fi → your network's properties →
+Network profile type → **Private network**.
 
-> Only do this on networks you trust (your home, a friend's place). On café or campus Wi-Fi,
-> keep it Public.
-
-### 2. Allow port 3000 through the firewall (Private networks only)
+**b) Allow port 3000 in, on Private networks only.**
 
 ```powershell
-New-NetFirewallRule -DisplayName "Overclock Mall (TCP 3000)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3000 -Profile Private
+New-NetFirewallRule -DisplayName "Overclock Mall (TCP 3000)" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow -Profile Private
 ```
 
-Optional, only to test `npm run dev` from a second laptop (Vite's port):
+Optional, only if you want friends to open the **dev** server (`npm run dev`) too:
 
 ```powershell
-New-NetFirewallRule -DisplayName "Overclock Mall dev (TCP 5173)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 5173 -Profile Private
+New-NetFirewallRule -DisplayName "Overclock Mall dev (TCP 5173)" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow -Profile Private
 ```
 
-Check the rules, or remove them later:
-
-```powershell
-Get-NetFirewallRule -DisplayName "Overclock Mall*" | Format-Table DisplayName, Enabled, Profile, Action
-```
+To remove the rules later:
 
 ```powershell
 Remove-NetFirewallRule -DisplayName "Overclock Mall (TCP 3000)"
+Remove-NetFirewallRule -DisplayName "Overclock Mall dev (TCP 5173)"
 ```
 
-The first time Node.js opens a port, Windows may also show a **"Windows Defender Firewall has
-blocked some features"** popup. Tick **Private networks** only and click **Allow**.
+Why "Private only"? On a café or university network (Public) nobody can reach your game server,
+which is exactly what you want.
 
-## LAN troubleshooting
-
-**"npm : running scripts is disabled on this system"** (PowerShell execution policy).
-Allow locally created scripts for your user only:
+**c) The "Allow Node.js?" popup.** The first time the server starts, Windows may ask whether
+Node.js may use the network. Tick **Private** only and click Allow. If you ever clicked
+**Cancel**, Windows created a **Block** rule for `node.exe`, and block rules beat allow rules.
+Find and delete it:
 
 ```powershell
-Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+Get-NetFirewallRule -Direction Inbound | Where-Object { $_.DisplayName -like "*Node*" } | Format-Table DisplayName, Action, Profile, Enabled
+# If you see a "Block" rule for Node.js:
+Remove-NetFirewallRule -DisplayName "Node.js JavaScript Runtime"
 ```
 
-**Friends can't connect.** Work through these in order:
+## 6. Quick troubleshooting
 
-1. **Can the host open its own URL?** Open `http://localhost:3000/healthz` on the host. It
-   should show `{"ok":true,...}`. If not, the server isn't running.
-2. **Right IP?** Use the address printed after **Players join at**. The banner already hides
-   virtual adapters (WSL, Hyper-V, VirtualBox, VPN). To double-check, run `ipconfig` and use
-   the **IPv4 Address** under **Wireless LAN adapter Wi-Fi**, not one under
-   `vEthernet (...)`.
-3. **Firewall?** From the friend's laptop (PowerShell, use the host's IP):
+Full LAN troubleshooting comes in Phase 10. The most common problems:
 
-   ```powershell
-   Test-NetConnection 192.168.1.42 -Port 3000
-   ```
+| Symptom                                              | Likely cause                                  | Check                                                                                                                                                  |
+| ---------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Friend's browser spins, then "can't reach this page" | Firewall, Public network, or wrong IP         | From the friend's laptop: `Test-NetConnection 192.168.1.42 -Port 3000` (use the host's IP). `TcpTestSucceeded : False` means it's blocked on the host. |
+| Several addresses printed                            | VirtualBox/WSL/VPN adapters                   | Use the one marked **Wi-Fi**. Adapters marked "virtual/VPN" won't work.                                                                                |
+| Works at home, not at university                     | Wi-Fi "client isolation"                      | Many public/guest networks block laptop-to-laptop traffic. Use a home router or a phone hotspot.                                                       |
+| "Port 3000 is already in use"                        | Old server still running                      | The error message prints the exact commands to find and stop it.                                                                                       |
+| Status says "Version mismatch"                       | Old browser tab after an update               | Refresh with `Ctrl+F5`.                                                                                                                                |
+| `/give` says "Test cheats are off"                   | Cheats are off in a normal `npm run host`     | `$env:OVERCLOCK_CHEATS = "1"` then `npm run host` (this window only), or use `npm run dev`.                                                            |
+| No robots in the mall                                | Someone typed the `/robots off` test cheat    | `/robots on` (host, cheats on).                                                                                                                        |
+| Transport stuck on "polling"                         | Something blocks WebSockets (proxy/antivirus) | Still works, just slower. Try another network.                                                                                                         |
 
-   `TcpTestSucceeded : True` means the network path is fine. `False` means a firewall,
-   the network profile, or router isolation is in the way.
+## 7. Project layout
 
-4. **Network profile is "Public"?** See setup step 1.
-5. **A "Block" rule for Node.js?** If someone once clicked _Cancel_ on the firewall popup,
-   Windows created a rule that **blocks** Node, and block rules beat allow rules:
-
-   ```powershell
-   Get-NetFirewallRule -DisplayName "*node*" | Format-Table DisplayName, Enabled, Profile, Direction, Action
-   ```
-
-   Disable any inbound `Block` rule it lists (`Disable-NetFirewallRule -DisplayName "<name>"`).
-
-6. **Router "AP / client isolation".** Guest networks, hotel, café and many university Wi-Fi
-   networks stop devices from talking to each other. `ping 192.168.1.42` from the friend's
-   laptop times out even with the firewall open. Use a home router, or turn on **Mobile
-   hotspot** on the host laptop (Settings → Network & internet → Mobile hotspot) and have
-   friends join that.
-7. **VPN running on the host?** Disconnect it: VPNs often hijack local routing.
-8. **Same network?** Both laptops must be on the same Wi-Fi (not one on 5 GHz guest and
-   one on the main network).
-
-**High ping / rubber-banding.** Weak Wi-Fi (move closer to the router), the host laptop on
-battery saver (plug it in, use "Best performance"), or another heavy download on the network.
-
-**Low FPS.** Plug in the laptop; make sure **hardware acceleration** is on in the browser
-(Chrome: Settings → System; Edge: Settings → System and performance → "Use graphics acceleration when available"); on laptops with
-two GPUs, pick the dedicated one for the browser (Windows Settings → System → Display →
-Graphics). A Low graphics preset arrives in Phase 9.
-
-**"WebGL is not available"** in the game panel: hardware acceleration is off (see above), or
-the graphics driver is very old.
-
-**"Version mismatch"** error: the browser has an old copy of the page. Press **Ctrl+F5**.
-
-## Project structure
-
-```
-shared/   types, constants, seeded RNG, game data, pure logic (used by both sides)
-server/   Node.js: Express + Socket.IO, authoritative game state
-client/   Browser: Vite + Three.js + HTML/CSS HUD
-docs/     ARCHITECTURE.md, SECURITY.md, DECISIONS.md, devlog/
+```text
+overclock-mall/
+├── shared/   code used by BOTH sides: constants, message types, seeded RNG, pure logic
+├── server/   Node.js + Socket.IO game server (the source of truth)
+├── client/   Vite + Three.js browser game
+├── tools/    helper scripts (e.g. evil-client.mjs for security testing)
+└── docs/     architecture, security notes, phase guides and the devlog
 ```
 
-Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for diagrams and the reasoning behind
-each choice, [`docs/SECURITY.md`](docs/SECURITY.md) for the threat model, and
-[`docs/DECISIONS.md`](docs/DECISIONS.md) for changes made to the original spec (e.g. crouch
-is on **C**, the collection log on **L**).
-
-## Devlog
-
-One entry per phase in [`docs/devlog/`](docs/devlog/), with screenshots in
-`docs/devlog/screenshots/`.
+Each phase has a guide in `docs/guides/` (setup, reasoning, test steps). Read `docs/ARCHITECTURE.md` for how the pieces fit together and `docs/SECURITY.md` for what the
+server defends against. Game rules: `docs/FUSION.md` (fusion), `docs/COMBAT.md` (weapons and
+gear), `docs/ROBOTS.md` (robots, their AI and the pathfinding).

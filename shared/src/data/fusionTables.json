@@ -1,0 +1,923 @@
+{
+  "_comment": "Random fusion (spec Section 8). Every number here can be changed without touching code; npm run fusion-sim shows the effect.",
+  "minParts": 2,
+  "maxParts": 4,
+  "flavorBias": 0.1,
+  "statSpread": 0.15,
+  "powerFactor": [0.9, 1.1],
+  "tierWeights": {
+    "lowPower": [55, 30, 12, 2.5, 0.5],
+    "highPower": [2, 8, 25, 40, 25]
+  },
+  "affixCount": {
+    "1": [60, 40, 0, 0],
+    "2": [30, 55, 15, 0],
+    "3": [10, 50, 35, 5],
+    "4": [0, 30, 50, 20],
+    "5": [0, 10, 45, 45]
+  },
+  "jackpot": {
+    "minChance": 0.005,
+    "maxChance": 0.05,
+    "curve": 1.5
+  },
+  "special": {
+    "golden_cable": {
+      "jackpotBonus": 0.02
+    },
+    "cursed_usb": {
+      "cursedWeightMultiplier": 4
+    }
+  },
+  "channelSeconds": {
+    "base": 3,
+    "perExtraPart": 1,
+    "highPowerBonus": 1,
+    "highPower": 0.75
+  },
+  "disassemble": {
+    "minParts": 1,
+    "maxParts": 2,
+    "qualityFactor": [0.4, 0.7]
+  },
+  "categories": {
+    "ranged": {
+      "weight": 18,
+      "tags": ["optic", "magnetic", "signal"]
+    },
+    "melee": {
+      "weight": 15,
+      "tags": ["structural", "magnetic"]
+    },
+    "armor": {
+      "weight": 17,
+      "tags": ["structural", "thermal"]
+    },
+    "back": {
+      "weight": 12,
+      "tags": ["power", "solar"]
+    },
+    "gadget": {
+      "weight": 18,
+      "tags": ["signal", "compute", "audio"]
+    },
+    "maker": {
+      "weight": 12,
+      "tags": ["thermal", "solar"]
+    },
+    "junk": {
+      "weight": 8,
+      "tags": []
+    }
+  },
+  "stats": {
+    "damage": {
+      "label": "Damage",
+      "unit": "",
+      "decimals": 0,
+      "better": "higher"
+    },
+    "rate": {
+      "label": "Attacks per second",
+      "unit": "/s",
+      "decimals": 1,
+      "better": "higher"
+    },
+    "range": {
+      "label": "Range",
+      "unit": " m",
+      "decimals": 0,
+      "better": "higher"
+    },
+    "reach": {
+      "label": "Reach",
+      "unit": " m",
+      "decimals": 1,
+      "better": "higher"
+    },
+    "heat": {
+      "label": "Heat per use",
+      "unit": "",
+      "decimals": 1,
+      "better": "lower"
+    },
+    "energy": {
+      "label": "Energy per use",
+      "unit": "",
+      "decimals": 1,
+      "better": "lower"
+    },
+    "radius": {
+      "label": "Radius",
+      "unit": " m",
+      "decimals": 1,
+      "better": "higher"
+    },
+    "duration": {
+      "label": "Duration",
+      "unit": " s",
+      "decimals": 1,
+      "better": "higher"
+    },
+    "cooldown": {
+      "label": "Cooldown",
+      "unit": " s",
+      "decimals": 1,
+      "better": "lower"
+    },
+    "armor": {
+      "label": "Armor",
+      "unit": "",
+      "decimals": 0,
+      "better": "higher"
+    },
+    "heatResist": {
+      "label": "Heat resistance",
+      "unit": "%",
+      "decimals": 0,
+      "better": "higher"
+    },
+    "speed": {
+      "label": "Move speed",
+      "unit": "%",
+      "decimals": 0,
+      "better": "higher"
+    },
+    "thrust": {
+      "label": "Lift",
+      "unit": " m/s",
+      "decimals": 1,
+      "better": "higher"
+    },
+    "capacity": {
+      "label": "Extra energy",
+      "unit": "",
+      "decimals": 0,
+      "better": "higher"
+    },
+    "carry": {
+      "label": "Extra carry weight",
+      "unit": " kg",
+      "decimals": 1,
+      "better": "higher"
+    },
+    "heal": {
+      "label": "Heal",
+      "unit": " HP",
+      "decimals": 0,
+      "better": "higher"
+    },
+    "produceEvery": {
+      "label": "Makes food every",
+      "unit": " s",
+      "decimals": 0,
+      "better": "lower"
+    }
+  },
+  "bases": [
+    {
+      "id": "beam_rifle",
+      "name": "Beam Rifle",
+      "category": "ranged",
+      "weight": 3.2,
+      "stats": {
+        "damage": [14, 18],
+        "rate": [4, 6],
+        "range": [45, 60],
+        "heat": [6, 9]
+      },
+      "model": {
+        "shape": "rifle",
+        "color": "#2b3140",
+        "accent": "#4fd1ff"
+      },
+      "flavor": "A long tube of lenses that really, really wants to point at someone."
+    },
+    {
+      "id": "laser_pistol",
+      "name": "Laser Pistol",
+      "category": "ranged",
+      "weight": 1.1,
+      "stats": {
+        "damage": [10, 14],
+        "rate": [3, 5],
+        "range": [25, 35],
+        "heat": [4, 6]
+      },
+      "model": {
+        "shape": "pistol",
+        "color": "#3a3f4a",
+        "accent": "#ff5a6e"
+      },
+      "flavor": "Pocket-sized. The warranty sticker says 'do not look into beam'."
+    },
+    {
+      "id": "railgun",
+      "name": "Railgun",
+      "category": "ranged",
+      "weight": 5.5,
+      "stats": {
+        "damage": [55, 75],
+        "rate": [0.4, 0.6],
+        "range": [80, 100],
+        "heat": [25, 35]
+      },
+      "model": {
+        "shape": "railgun",
+        "color": "#1d2130",
+        "accent": "#9a8cff"
+      },
+      "flavor": "Two copper rails and a very bad idea."
+    },
+    {
+      "id": "taser_whip",
+      "name": "Taser Whip",
+      "category": "ranged",
+      "weight": 1.4,
+      "stats": {
+        "damage": [12, 16],
+        "rate": [1.5, 2.2],
+        "range": [6, 9],
+        "energy": [6, 9]
+      },
+      "model": {
+        "shape": "whip",
+        "color": "#2a2d33",
+        "accent": "#fff27a"
+      },
+      "flavor": "A charging cable that learned to bite."
+    },
+    {
+      "id": "drone_launcher",
+      "name": "Drone Launcher",
+      "category": "ranged",
+      "weight": 4.0,
+      "stats": {
+        "damage": [20, 28],
+        "rate": [0.5, 0.8],
+        "range": [40, 55],
+        "energy": [15, 20]
+      },
+      "model": {
+        "shape": "launcher",
+        "color": "#4a5058",
+        "accent": "#3fffe0"
+      },
+      "flavor": "Fires tiny drones that are very angry about it."
+    },
+    {
+      "id": "emp_launcher",
+      "name": "EMP Launcher",
+      "category": "ranged",
+      "weight": 4.4,
+      "stats": {
+        "damage": [15, 20],
+        "rate": [0.4, 0.6],
+        "range": [30, 40],
+        "radius": [3, 5],
+        "energy": [18, 25]
+      },
+      "model": {
+        "shape": "launcher",
+        "color": "#23356f",
+        "accent": "#7dffb0"
+      },
+      "flavor": "Turns gadgets back into paperweights."
+    },
+    {
+      "id": "capacitor_shotgun",
+      "name": "Capacitor Shotgun",
+      "category": "ranged",
+      "weight": 3.6,
+      "stats": {
+        "damage": [40, 55],
+        "rate": [0.8, 1.2],
+        "range": [12, 18],
+        "heat": [14, 20]
+      },
+      "model": {
+        "shape": "shotgun",
+        "color": "#3b2f27",
+        "accent": "#ffb347"
+      },
+      "flavor": "Six capacitors discharging at once. Ears not included."
+    },
+    {
+      "id": "disk_thrower",
+      "name": "Disk Thrower",
+      "category": "ranged",
+      "weight": 2.2,
+      "stats": {
+        "damage": [18, 24],
+        "rate": [1.5, 2.5],
+        "range": [25, 35],
+        "heat": [3, 5]
+      },
+      "model": {
+        "shape": "disk",
+        "color": "#d9dce6",
+        "accent": "#ff3ad0"
+      },
+      "flavor": "Throws spinning CDs. Finally a use for that 2009 mixtape."
+    },
+    {
+      "id": "spark_minigun",
+      "name": "Spark Minigun",
+      "category": "ranged",
+      "weight": 6.5,
+      "stats": {
+        "damage": [5, 7],
+        "rate": [12, 16],
+        "range": [30, 40],
+        "heat": [2, 3]
+      },
+      "model": {
+        "shape": "minigun",
+        "color": "#2d3238",
+        "accent": "#ffd23f"
+      },
+      "flavor": "Six barrels of static electricity and zero patience."
+    },
+    {
+      "id": "antenna_bow",
+      "name": "Antenna Bow",
+      "category": "ranged",
+      "weight": 1.8,
+      "stats": {
+        "damage": [30, 40],
+        "rate": [0.8, 1.1],
+        "range": [50, 70],
+        "energy": [4, 6]
+      },
+      "model": {
+        "shape": "bow",
+        "color": "#8d93a6",
+        "accent": "#4fd1ff"
+      },
+      "flavor": "A bent TV antenna strung with fibre-optic cable. Full signal."
+    },
+    {
+      "id": "heatsink_hammer",
+      "name": "Heatsink Hammer",
+      "category": "melee",
+      "weight": 4.2,
+      "stats": {
+        "damage": [35, 45],
+        "rate": [0.8, 1.1],
+        "reach": [2.2, 2.6],
+        "heat": [6, 9]
+      },
+      "model": {
+        "shape": "hammer",
+        "color": "#c0c6cc",
+        "accent": "#ff8c42"
+      },
+      "flavor": "Aluminium fins, maximum surface area, maximum bonk."
+    },
+    {
+      "id": "keyboard_mace",
+      "name": "Keyboard Mace",
+      "category": "melee",
+      "weight": 2.4,
+      "stats": {
+        "damage": [25, 32],
+        "rate": [1.2, 1.5],
+        "reach": [2, 2.4]
+      },
+      "model": {
+        "shape": "mace",
+        "color": "#1b1f2a",
+        "accent": "#ff3ad0"
+      },
+      "flavor": "Mechanical switches. Every hit makes a satisfying click."
+    },
+    {
+      "id": "cable_whip",
+      "name": "Cable Whip",
+      "category": "melee",
+      "weight": 1.2,
+      "stats": {
+        "damage": [18, 24],
+        "rate": [1.6, 2],
+        "reach": [3.5, 4.5]
+      },
+      "model": {
+        "shape": "cablewhip",
+        "color": "#2a2d33",
+        "accent": "#3fa2ff"
+      },
+      "flavor": "Three metres of tangled cable, finally useful."
+    },
+    {
+      "id": "energy_blade",
+      "name": "Energy Blade",
+      "category": "melee",
+      "weight": 1.6,
+      "stats": {
+        "damage": [28, 36],
+        "rate": [1.4, 1.8],
+        "reach": [2, 2.3],
+        "energy": [3, 5]
+      },
+      "model": {
+        "shape": "blade",
+        "color": "#3a3f4a",
+        "accent": "#3fffe0"
+      },
+      "flavor": "A glowing strip of plasma in a screwdriver handle."
+    },
+    {
+      "id": "shock_baton",
+      "name": "Shock Baton",
+      "category": "melee",
+      "weight": 1.3,
+      "stats": {
+        "damage": [20, 26],
+        "rate": [1.6, 2],
+        "reach": [1.8, 2.1],
+        "energy": [2, 4]
+      },
+      "model": {
+        "shape": "baton",
+        "color": "#111317",
+        "accent": "#fff27a"
+      },
+      "flavor": "The mall security's favourite, now with extra volts."
+    },
+    {
+      "id": "motherboard_axe",
+      "name": "Motherboard Axe",
+      "category": "melee",
+      "weight": 3.8,
+      "stats": {
+        "damage": [38, 48],
+        "rate": [0.7, 0.9],
+        "reach": [2.2, 2.5]
+      },
+      "model": {
+        "shape": "axe",
+        "color": "#1d5e3a",
+        "accent": "#d9b44a"
+      },
+      "flavor": "Every slot on this board is a cutting edge."
+    },
+    {
+      "id": "pc_case_helmet",
+      "name": "PC-Case Helmet",
+      "category": "armor",
+      "weight": 2.6,
+      "stats": {
+        "armor": [12, 16],
+        "heatResist": [5, 10]
+      },
+      "model": {
+        "shape": "helmet",
+        "color": "#3a4150",
+        "accent": "#4fd1ff"
+      },
+      "flavor": "Side window included, so everyone can see your thoughts.",
+      "slot": "head"
+    },
+    {
+      "id": "tempered_glass_visor",
+      "name": "Tempered Glass Visor",
+      "category": "armor",
+      "weight": 1.2,
+      "stats": {
+        "armor": [8, 11],
+        "heatResist": [10, 15]
+      },
+      "model": {
+        "shape": "visor",
+        "color": "#2a3048",
+        "accent": "#9fd8ff"
+      },
+      "flavor": "Scratch-resistant. Ego-resistant? Less so.",
+      "slot": "head"
+    },
+    {
+      "id": "motherboard_plate",
+      "name": "Motherboard Plate",
+      "category": "armor",
+      "weight": 5.2,
+      "stats": {
+        "armor": [22, 28],
+        "speed": [-6, -3]
+      },
+      "model": {
+        "shape": "chestplate",
+        "color": "#1d5e3a",
+        "accent": "#d9b44a"
+      },
+      "flavor": "Four motherboards bolted together. Mind the capacitors.",
+      "slot": "chest"
+    },
+    {
+      "id": "fan_cooled_vest",
+      "name": "Fan-Cooled Vest",
+      "category": "armor",
+      "weight": 3.4,
+      "stats": {
+        "armor": [14, 18],
+        "heatResist": [15, 25]
+      },
+      "model": {
+        "shape": "vest",
+        "color": "#2f3b4a",
+        "accent": "#3fa2ff"
+      },
+      "flavor": "Twelve case fans sewn into a hoodie. It hums.",
+      "slot": "chest"
+    },
+    {
+      "id": "solar_shield",
+      "name": "Solar Shield",
+      "category": "armor",
+      "weight": 4.0,
+      "stats": {
+        "armor": [18, 24],
+        "heatResist": [5, 10]
+      },
+      "model": {
+        "shape": "shield",
+        "color": "#1a2a5c",
+        "accent": "#f3d34a"
+      },
+      "flavor": "A solar panel with a handle. Gets you a tan and stops bolts.",
+      "slot": "chest"
+    },
+    {
+      "id": "copper_coil_greaves",
+      "name": "Copper Coil Greaves",
+      "category": "armor",
+      "weight": 2.8,
+      "stats": {
+        "armor": [10, 14],
+        "speed": [3, 6]
+      },
+      "model": {
+        "shape": "greaves",
+        "color": "#b87333",
+        "accent": "#ffd23f"
+      },
+      "flavor": "Springy coils on your shins. You walk with a little bounce.",
+      "slot": "legs"
+    },
+    {
+      "id": "server_rack_greaves",
+      "name": "Server-Rack Greaves",
+      "category": "armor",
+      "weight": 4.6,
+      "stats": {
+        "armor": [16, 20],
+        "speed": [-4, -2]
+      },
+      "model": {
+        "shape": "greaves",
+        "color": "#2d3238",
+        "accent": "#7dffb0"
+      },
+      "flavor": "Rack rails on your legs. 1U of protection per step.",
+      "slot": "legs"
+    },
+    {
+      "id": "fan_jet_hover_pack",
+      "name": "Fan-Jet Hover Pack",
+      "category": "back",
+      "weight": 4.8,
+      "stats": {
+        "thrust": [6, 9],
+        "energy": [8, 12]
+      },
+      "model": {
+        "shape": "jetpack",
+        "color": "#3a3f4a",
+        "accent": "#3fd0ff"
+      },
+      "flavor": "Four high-RPM fans pointed at the floor. What could go wrong?"
+    },
+    {
+      "id": "solar_wings",
+      "name": "Solar Wings",
+      "category": "back",
+      "weight": 3.0,
+      "stats": {
+        "thrust": [2, 3.5],
+        "capacity": [20, 35]
+      },
+      "model": {
+        "shape": "wings",
+        "color": "#1a2a5c",
+        "accent": "#f3d34a"
+      },
+      "flavor": "Fold-out panels: glide down from the gallery, charge while you do."
+    },
+    {
+      "id": "battery_backpack",
+      "name": "Battery Backpack",
+      "category": "back",
+      "weight": 6.0,
+      "stats": {
+        "capacity": [40, 60]
+      },
+      "model": {
+        "shape": "batterypack",
+        "color": "#2b2f36",
+        "accent": "#9cff57"
+      },
+      "flavor": "A school backpack full of laptop batteries. Warm on cold nights."
+    },
+    {
+      "id": "spare_arm",
+      "name": "Spare Arm",
+      "category": "back",
+      "weight": 3.6,
+      "stats": {
+        "damage": [10, 14],
+        "rate": [1, 1.4]
+      },
+      "model": {
+        "shape": "arm",
+        "color": "#8d93a6",
+        "accent": "#ff5a6e"
+      },
+      "flavor": "A robot arm on your shoulder that swings at anyone close."
+    },
+    {
+      "id": "case_frame_rucksack",
+      "name": "Case-Frame Rucksack",
+      "category": "back",
+      "weight": 2.0,
+      "stats": {
+        "carry": [6, 10]
+      },
+      "model": {
+        "shape": "rucksack",
+        "color": "#4a4f5c",
+        "accent": "#ffb347"
+      },
+      "flavor": "An old PC case with straps. Holds more than it should."
+    },
+    {
+      "id": "memory_leak_grenade",
+      "name": "Memory Leak Grenade",
+      "category": "gadget",
+      "weight": 0.6,
+      "stats": {
+        "damage": [4, 6],
+        "radius": [3, 4],
+        "duration": [5, 7],
+        "cooldown": [14, 18]
+      },
+      "model": {
+        "shape": "grenade",
+        "color": "#2b1d4d",
+        "accent": "#9a8cff"
+      },
+      "flavor": "Leaves a puddle that keeps growing until something crashes."
+    },
+    {
+      "id": "emp_grenade",
+      "name": "EMP Grenade",
+      "category": "gadget",
+      "weight": 0.6,
+      "stats": {
+        "radius": [4, 6],
+        "duration": [2, 3],
+        "cooldown": [16, 20]
+      },
+      "model": {
+        "shape": "grenade",
+        "color": "#23356f",
+        "accent": "#7dffb0"
+      },
+      "flavor": "Pull the pin, turn every gadget nearby into a brick."
+    },
+    {
+      "id": "wifi_scanner",
+      "name": "Wi-Fi Scanner",
+      "category": "gadget",
+      "weight": 0.5,
+      "stats": {
+        "radius": [25, 35],
+        "duration": [6, 8],
+        "cooldown": [20, 25]
+      },
+      "model": {
+        "shape": "scanner",
+        "color": "#e8eaef",
+        "accent": "#3fa2ff"
+      },
+      "flavor": "Shows loot through walls. Also finds the free hotspot."
+    },
+    {
+      "id": "hologram_decoy",
+      "name": "Hologram Decoy",
+      "category": "gadget",
+      "weight": 0.7,
+      "stats": {
+        "duration": [8, 12],
+        "cooldown": [18, 24]
+      },
+      "model": {
+        "shape": "decoy",
+        "color": "#2a3048",
+        "accent": "#ff3ad0"
+      },
+      "flavor": "A hologram of you, looking slightly more confident."
+    },
+    {
+      "id": "mini_turret",
+      "name": "Mini Turret",
+      "category": "gadget",
+      "weight": 2.4,
+      "stats": {
+        "damage": [4, 6],
+        "rate": [3, 4],
+        "duration": [15, 20],
+        "cooldown": [30, 40]
+      },
+      "model": {
+        "shape": "turret",
+        "color": "#4a5058",
+        "accent": "#ff5a6e"
+      },
+      "flavor": "Sits on the floor and shoots at whatever moves. Not you, probably."
+    },
+    {
+      "id": "router_teleporter",
+      "name": "Router Teleporter",
+      "category": "gadget",
+      "weight": 1.0,
+      "stats": {
+        "range": [20, 30],
+        "cooldown": [25, 35]
+      },
+      "model": {
+        "shape": "router",
+        "color": "#111317",
+        "accent": "#3fffe0"
+      },
+      "flavor": "Two routers, one bridge. Your packets arrive in one piece. Mostly."
+    },
+    {
+      "id": "robo_vacuum_buddy",
+      "name": "Robo-Vacuum Buddy",
+      "category": "gadget",
+      "weight": 2.8,
+      "stats": {
+        "damage": [3, 5],
+        "duration": [20, 30],
+        "cooldown": [30, 40]
+      },
+      "model": {
+        "shape": "vacuum",
+        "color": "#2d3238",
+        "accent": "#4fd66f"
+      },
+      "flavor": "Follows you around and bumps into enemies' ankles."
+    },
+    {
+      "id": "smoke_bomb",
+      "name": "Smoke Bomb",
+      "category": "gadget",
+      "weight": 0.4,
+      "stats": {
+        "radius": [4, 6],
+        "duration": [6, 9],
+        "cooldown": [15, 20]
+      },
+      "model": {
+        "shape": "smoke",
+        "color": "#3a3a44",
+        "accent": "#a3adb8"
+      },
+      "flavor": "Burnt-capacitor smoke. Smells exactly like a dead PSU."
+    },
+    {
+      "id": "revive_power_bank",
+      "name": "Revive Power Bank",
+      "category": "gadget",
+      "weight": 0.8,
+      "stats": {
+        "heal": [40, 60],
+        "cooldown": [90, 120]
+      },
+      "model": {
+        "shape": "powerbankgadget",
+        "color": "#e8eaef",
+        "accent": "#3ecf6e"
+      },
+      "flavor": "Jump-starts you when you go down. Also charges your phone."
+    },
+    {
+      "id": "overclock_injector",
+      "name": "Overclock Injector",
+      "category": "gadget",
+      "weight": 0.3,
+      "stats": {
+        "speed": [15, 25],
+        "duration": [6, 8],
+        "cooldown": [25, 30]
+      },
+      "model": {
+        "shape": "injector",
+        "color": "#2b1d4d",
+        "accent": "#ff8c42"
+      },
+      "flavor": "A syringe of thermal paste and pure ambition. +speed, briefly."
+    },
+    {
+      "id": "samovar",
+      "name": "Samovar",
+      "category": "maker",
+      "weight": 3.5,
+      "stats": {
+        "produceEvery": [55, 70]
+      },
+      "model": {
+        "shape": "samovar",
+        "color": "#b87333",
+        "accent": "#ffd23f"
+      },
+      "flavor": "A brass samovar wired to a PSU. Tea is always ready.",
+      "produces": ["green_tea", "kompot"]
+    },
+    {
+      "id": "tandoor_module",
+      "name": "Tandoor Module",
+      "category": "maker",
+      "weight": 4.5,
+      "stats": {
+        "produceEvery": [55, 70]
+      },
+      "model": {
+        "shape": "tandoor",
+        "color": "#c9a27a",
+        "accent": "#ff8c42"
+      },
+      "flavor": "A clay oven on a motherboard. Samsa every minute, smells amazing.",
+      "produces": ["samsa", "non"]
+    },
+    {
+      "id": "ayran_fridge",
+      "name": "Ayran Fridge",
+      "category": "maker",
+      "weight": 4.0,
+      "stats": {
+        "produceEvery": [55, 70]
+      },
+      "model": {
+        "shape": "fridge",
+        "color": "#f2f4f7",
+        "accent": "#3fa2ff"
+      },
+      "flavor": "A tiny fridge powered by a peltier plate. Cold ayran on demand.",
+      "produces": ["ayran"]
+    },
+    {
+      "id": "e_waste_blob",
+      "name": "E-Waste Blob",
+      "category": "junk",
+      "weight": 0.8,
+      "stats": {
+        "damage": [2, 4]
+      },
+      "model": {
+        "shape": "blob",
+        "color": "#4a4f3a",
+        "accent": "#7dffb0"
+      },
+      "flavor": "Every part you put in, melted into one sad lump. Throwable.",
+      "boosterPower": 0.6
+    },
+    {
+      "id": "tangled_cable_ball",
+      "name": "Tangled Cable Ball",
+      "category": "junk",
+      "weight": 0.6,
+      "stats": {},
+      "model": {
+        "shape": "cableball",
+        "color": "#2a2d33",
+        "accent": "#ff3ad0"
+      },
+      "flavor": "Somewhere in there is the cable you need. You will never find it.",
+      "boosterPower": 0.6
+    },
+    {
+      "id": "dead_pixel",
+      "name": "Dead Pixel",
+      "category": "junk",
+      "weight": 0.1,
+      "stats": {},
+      "model": {
+        "shape": "pixel",
+        "color": "#111111",
+        "accent": "#ffffff"
+      },
+      "flavor": "One stuck pixel, framed. Collectors love it. Nobody else does.",
+      "boosterPower": 0.6
+    }
+  ]
+}

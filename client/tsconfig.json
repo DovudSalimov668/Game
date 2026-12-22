@@ -1,8 +1,8 @@
 {
-  // Browser code: DOM types plus Vite's client types (import.meta.env, CSS imports).
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // vite/client adds types for `import './style.css'` and import.meta.env.
     "types": ["vite/client"]
   },
   "include": ["src"]

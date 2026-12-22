@@ -1,0 +1,223 @@
+{
+  "_comment": "Legendary unique items: rare random jackpots of fusion (spec 8.3). Stats here are final (no tier scaling); only the power factor and spread apply.",
+  "jackpots": [
+    {
+      "id": "twin_core_apocalypse",
+      "name": "Twin-Core Apocalypse",
+      "category": "ranged",
+      "weight": 6.0,
+      "stats": {
+        "damage": [32, 38],
+        "rate": [4, 5],
+        "range": [55, 65],
+        "heat": [5, 7]
+      },
+      "special": "Fires two beams at once that cross at your target.",
+      "model": {
+        "shape": "twincannon",
+        "color": "#1b1f2a",
+        "accent": "#ffd700"
+      },
+      "flavor": "Two flagship GPUs bridged together. The mall's lights dim when it fires."
+    },
+    {
+      "id": "the_memory_leak",
+      "name": "The Memory Leak",
+      "category": "gadget",
+      "weight": 0.8,
+      "stats": {
+        "damage": [8, 10],
+        "radius": [4, 6],
+        "duration": [10, 14],
+        "cooldown": [14, 16]
+      },
+      "special": "A slowing puddle that grows every second until it fills the room.",
+      "model": {
+        "shape": "grenade",
+        "color": "#2b1d4d",
+        "accent": "#ffd700"
+      },
+      "flavor": "Nobody freed it. Nobody ever will."
+    },
+    {
+      "id": "blue_screen_bomb",
+      "name": "Blue Screen Bomb",
+      "category": "gadget",
+      "weight": 0.9,
+      "stats": {
+        "radius": [7, 9],
+        "duration": [3, 3],
+        "cooldown": [18, 20]
+      },
+      "special": "An EMP that disables enemy gadgets and HUDs for 3 s.",
+      "model": {
+        "shape": "bluebomb",
+        "color": "#1e5bd6",
+        "accent": "#ffd700"
+      },
+      "flavor": "A fatal exception has occurred. For them."
+    },
+    {
+      "id": "helios_aegis",
+      "name": "Helios Aegis",
+      "category": "armor",
+      "weight": 4.5,
+      "stats": {
+        "armor": [34, 40],
+        "heatResist": [20, 30]
+      },
+      "special": "Gets stronger the brighter the light you stand in.",
+      "model": {
+        "shape": "shield",
+        "color": "#ffb52e",
+        "accent": "#ffd700"
+      },
+      "flavor": "Forged from the panel on the mall roof. It remembers the sun.",
+      "slot": "chest"
+    },
+    {
+      "id": "gauss_mart_railgun",
+      "name": "Gauss-Mart Railgun",
+      "category": "ranged",
+      "weight": 6.5,
+      "stats": {
+        "damage": [110, 130],
+        "rate": [0.3, 0.4],
+        "range": [110, 130],
+        "heat": [30, 35]
+      },
+      "special": "Hold to charge, release to fire one shot that goes through everyone in a line.",
+      "model": {
+        "shape": "railgun",
+        "color": "#2b2f36",
+        "accent": "#ffd700"
+      },
+      "flavor": "Price-matched against every other railgun in the mall."
+    },
+    {
+      "id": "thermal_throttle_hammer",
+      "name": "Thermal Throttle Hammer",
+      "category": "melee",
+      "weight": 5.0,
+      "stats": {
+        "damage": [60, 70],
+        "rate": [0.8, 1],
+        "reach": [2.4, 2.8],
+        "heat": [4, 6]
+      },
+      "special": "Every hit overheats the target and slows them down.",
+      "model": {
+        "shape": "hammer",
+        "color": "#ff8c42",
+        "accent": "#ffd700"
+      },
+      "flavor": "Runs at 99 degrees. So does whoever you hit."
+    },
+    {
+      "id": "router_of_teleportation",
+      "name": "Router of Teleportation",
+      "category": "gadget",
+      "weight": 1.2,
+      "stats": {
+        "range": [45, 55],
+        "cooldown": [14, 16]
+      },
+      "special": "Place two portals anywhere and walk between them.",
+      "model": {
+        "shape": "router",
+        "color": "#111317",
+        "accent": "#ffd700"
+      },
+      "flavor": "Mesh network. You are the packet."
+    },
+    {
+      "id": "robo_vac_commander",
+      "name": "Robo-Vac Commander",
+      "category": "gadget",
+      "weight": 3.0,
+      "stats": {
+        "damage": [6, 8],
+        "duration": [30, 40],
+        "cooldown": [30, 35]
+      },
+      "special": "Deploys three friendly robot vacuums that chase your enemies.",
+      "model": {
+        "shape": "vacuum",
+        "color": "#2d3238",
+        "accent": "#ffd700"
+      },
+      "flavor": "Three little robots, one shared dream: clean up the competition."
+    },
+    {
+      "id": "laser_pointer_of_doom",
+      "name": "Laser Pointer of Doom",
+      "category": "ranged",
+      "weight": 0.4,
+      "stats": {
+        "damage": [70, 85],
+        "rate": [0.6, 0.8],
+        "range": [140, 160],
+        "heat": [12, 15]
+      },
+      "special": "A precise sniper laser that never misses where you point.",
+      "model": {
+        "shape": "pointer",
+        "color": "#e8eaef",
+        "accent": "#ffd700"
+      },
+      "flavor": "Do not point at aircraft. Or at your friends."
+    },
+    {
+      "id": "golden_kazan",
+      "name": "Golden Kazan",
+      "category": "back",
+      "weight": 5.5,
+      "stats": {
+        "produceEvery": [45, 45],
+        "armor": [8, 10]
+      },
+      "special": "Drops a free plov every 45 seconds.",
+      "model": {
+        "shape": "kazan",
+        "color": "#d4a017",
+        "accent": "#ffd700"
+      },
+      "flavor": "Grandma's kazan, gold-plated. The plov is never-ending.",
+      "produces": ["plov"]
+    },
+    {
+      "id": "quantum_tandoor",
+      "name": "Quantum Tandoor",
+      "category": "gadget",
+      "weight": 4.0,
+      "stats": {
+        "damage": [14, 18],
+        "heal": [10, 14],
+        "cooldown": [2, 3]
+      },
+      "special": "Launches hot samsa: hurts enemies, heals anyone else it hits.",
+      "model": {
+        "shape": "tandoor",
+        "color": "#c9a27a",
+        "accent": "#ffd700"
+      },
+      "flavor": "The samsa exists in every state at once until it hits you."
+    },
+    {
+      "id": "the_ctrl_z",
+      "name": "The Ctrl+Z",
+      "category": "gadget",
+      "weight": 0.5,
+      "stats": {
+        "cooldown": [1, 1]
+      },
+      "special": "Once per life, rewind your position and HP by 5 seconds.",
+      "model": {
+        "shape": "ctrlz",
+        "color": "#1d2130",
+        "accent": "#ffd700"
+      },
+      "flavor": "Undo. Undo. Undo. Undo."
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "fillRatio": 0.55,
+  "partRespawnSeconds": 60,
+  "foodRespawnSeconds": 25,
+  "droppedItemLifetimeSeconds": 180,
+  "special": {
+    "chance": 0.01,
+    "items": { "golden_cable": 3, "cursed_usb": 2 }
+  },
+  "golden": {
+    "chance": 0.004,
+    "item": "golden_chocolate_milk",
+    "respawnSeconds": 240
+  },
+  "zones": {
+    "pc": {
+      "foodChance": 0.08,
+      "parts": {
+        "cpu": 14,
+        "gpu": 12,
+        "ram_stick": 16,
+        "motherboard": 10,
+        "psu": 10,
+        "ssd": 12,
+        "hdd": 6,
+        "cooling_fan": 12,
+        "thermal_paste": 10,
+        "heatsink": 8,
+        "liquid_cooler": 5,
+        "case_panel": 6,
+        "tempered_glass": 4,
+        "aluminum_frame": 4
+      },
+      "food": { "chocolate_milk": 5, "protein_bar": 3, "kompot": 2 }
+    },
+    "mobile": {
+      "foodChance": 0.08,
+      "parts": {
+        "battery_cell": 16,
+        "screen_panel": 14,
+        "antenna": 12,
+        "camera_module": 12,
+        "sensor_array": 10,
+        "microcontroller": 8,
+        "wifi_board": 8,
+        "power_bank": 12,
+        "capacitor": 6,
+        "led_strip": 4
+      },
+      "food": { "chocolate_milk": 5, "protein_bar": 3, "kompot": 2 }
+    },
+    "solar": {
+      "foodChance": 0.06,
+      "parts": {
+        "pv_cell": 18,
+        "pv_panel": 12,
+        "inverter": 10,
+        "charge_controller": 10,
+        "mppt_module": 7,
+        "battery_cell": 12,
+        "deep_cycle_battery": 6,
+        "solar_film": 9,
+        "copper_coil": 4,
+        "power_bank": 4
+      },
+      "food": { "chocolate_milk": 4, "ayran": 3, "kompot": 2 }
+    },
+    "appliances": {
+      "foodChance": 0.06,
+      "parts": {
+        "electric_motor": 14,
+        "magnet": 14,
+        "compressor": 8,
+        "heating_coil": 12,
+        "transformer": 8,
+        "copper_coil": 12,
+        "solenoid": 10,
+        "peltier_plate": 6,
+        "cooling_fan": 6,
+        "aluminum_frame": 4
+      },
+      "food": { "chocolate_milk": 4, "ayran": 3, "halva": 2 }
+    },
+    "repair": {
+      "foodChance": 0.06,
+      "parts": {
+        "capacitor": 16,
+        "resistor_pack": 16,
+        "copper_coil": 10,
+        "soldering_iron": 10,
+        "circuit_board": 14,
+        "supercapacitor": 6,
+        "thermal_paste": 8,
+        "microcontroller": 6,
+        "fpga_board": 3,
+        "hdd": 5,
+        "transformer": 4
+      },
+      "food": { "chocolate_milk": 4, "green_tea": 2, "halva": 2 }
+    },
+    "arcade": {
+      "foodChance": 0.1,
+      "parts": {
+        "game_controller": 18,
+        "laser_diode": 12,
+        "speaker": 10,
+        "led_strip": 16,
+        "lens": 10,
+        "screen_panel": 8,
+        "gpu": 4,
+        "cooling_fan": 6
+      },
+      "food": { "chocolate_milk": 5, "kompot": 3, "navvot": 1 }
+    },
+    "audio": {
+      "foodChance": 0.06,
+      "parts": {
+        "speaker": 18,
+        "amplifier": 12,
+        "subwoofer": 8,
+        "magnet": 12,
+        "copper_coil": 10,
+        "capacitor": 8,
+        "circuit_board": 6,
+        "psu": 4
+      },
+      "food": { "chocolate_milk": 4, "green_tea": 2, "kompot": 2 }
+    },
+    "drones": {
+      "foodChance": 0.06,
+      "parts": {
+        "servo_motor": 16,
+        "propeller": 16,
+        "sensor_array": 12,
+        "microcontroller": 12,
+        "battery_cell": 10,
+        "camera_module": 8,
+        "carbon_sheet": 8,
+        "fpga_board": 4,
+        "electric_motor": 6,
+        "antenna": 6
+      },
+      "food": { "chocolate_milk": 4, "protein_bar": 3, "kompot": 2 }
+    },
+    "supermarket": {
+      "foodChance": 0.85,
+      "parts": { "battery_cell": 6, "power_bank": 4, "led_strip": 2 },
+      "food": {
+        "chocolate_milk": 30,
+        "protein_bar": 18,
+        "non": 15,
+        "kompot": 14,
+        "ayran": 12,
+        "halva": 8,
+        "navvot": 3
+      }
+    },
+    "foodcourt": {
+      "foodChance": 1,
+      "parts": {},
+      "food": { "samsa": 30, "non": 25, "lagman": 14, "shashlik": 12, "green_tea": 13, "plov": 6 }
+    }
+  }
+}

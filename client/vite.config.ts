@@ -1,44 +1,36 @@
 import { defineConfig } from 'vite';
-// A relative path on purpose, not '@overclock/shared'. Vite bundles this config file before
-// running it in Node: relative imports get bundled (TypeScript included), but package
-// imports are left for Node to load, and Node can't load our shared TypeScript source.
-import { DEFAULT_PORT, DEV_CLIENT_PORT } from '../shared/src/constants.ts';
 
-/**
- * Vite config for the browser client.
- *
- * Dev (`npm run dev`): Vite serves the page on port 5173 with hot reload and forwards
- * (proxies) Socket.IO traffic to the game server on port 3000. To the browser everything
- * comes from ONE origin, so the client code connects with a plain `io()` both in dev and in
- * host mode, with no URLs to configure and no cross-origin (CORS) setup.
- */
+// These two numbers mirror DEFAULT_SERVER_PORT / DEV_CLIENT_PORT in
+// shared/src/constants.ts. They are copied (not imported) because Vite loads
+// this config file in plain Node before any TypeScript tooling is set up.
+const SERVER_PORT = 3000;
+const DEV_PORT = 5173;
+
 export default defineConfig({
   server: {
-    // Listen on every network interface so other laptops on the Wi-Fi can open the dev
-    // server. Vite prints the "Network:" URLs for you.
+    // `host: true` listens on all adapters, so a second laptop can open the
+    // dev page at http://<your-ip>:5173. Default is localhost only.
     host: true,
-    port: DEV_CLIENT_PORT,
+    port: DEV_PORT,
     strictPort: true,
     proxy: {
+      // The page talks to "/socket.io" on its OWN origin; Vite forwards that
+      // to the game server. Same origin = no CORS setup needed, and the code
+      // is identical in dev and production.
       '/socket.io': {
-        // 127.0.0.1, not "localhost": on Windows "localhost" can resolve to the IPv6 address
-        // ::1 first, and proxy errors from that are confusing.
-        target: `http://127.0.0.1:${DEFAULT_PORT}`,
+        // 127.0.0.1, not "localhost": on Windows, Node may resolve localhost to
+        // the IPv6 address ::1, but our server listens on IPv4 only.
+        target: `http://127.0.0.1:${SERVER_PORT}`,
         ws: true,
       },
     },
   },
-  preview: {
-    host: true,
-    port: DEV_CLIENT_PORT,
-  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    target: 'es2022',
     sourcemap: true,
-    // Three.js alone is ~700 kB minified (~180 kB gzipped). That's expected for a 3D game,
-    // so raise the warning limit instead of being nagged on every build.
+    // Three.js alone is ~700 KB minified. That is expected for a 3D game and
+    // loads fast on a LAN, so raise the warning threshold.
     chunkSizeWarningLimit: 1500,
   },
 });

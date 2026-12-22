@@ -1,0 +1,471 @@
+{
+  "_comment": "Random affixes for fused items (spec 8.2 step 6). mods are percentages on the item's stats; an affix only changes stats the item has. effect is a special behaviour that starts working with combat (Phase 5).",
+  "affixes": [
+    {
+      "id": "overvolted",
+      "name": "Overvolted",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 10,
+      "categories": ["ranged", "melee"],
+      "mods": {
+        "damage": 15,
+        "heat": 10
+      },
+      "text": "+15% damage, +10% heat",
+      "minTier": 1
+    },
+    {
+      "id": "liquid_cooled",
+      "name": "Liquid-Cooled",
+      "position": "prefix",
+      "kind": "positive",
+      "weight": 8,
+      "categories": ["ranged", "melee", "armor"],
+      "mods": {
+        "heat": -30,
+        "heatResist": 10
+      },
+      "text": "-30% heat (armor: +10% heat resistance)",
+      "minTier": 1
+    },
+    {
+      "id": "solar_kissed",
+      "name": "Solar-Kissed",
+      "position": "prefix",
+      "kind": "positive",
+      "weight": 7,
+      "categories": ["ranged", "gadget", "back"],
+      "mods": {
+        "energy": -15,
+        "capacity": 10
+      },
+      "text": "Recharges in light. -15% energy use",
+      "minTier": 1,
+      "effect": "solar_recharge"
+    },
+    {
+      "id": "hyperthreaded",
+      "name": "Hyperthreaded",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 8,
+      "categories": ["ranged", "melee"],
+      "mods": {
+        "rate": 20,
+        "heat": 10
+      },
+      "text": "+20% attack rate, +10% heat",
+      "minTier": 1
+    },
+    {
+      "id": "reinforced",
+      "name": "Reinforced",
+      "position": "prefix",
+      "kind": "positive",
+      "weight": 9,
+      "categories": ["armor"],
+      "mods": {
+        "armor": 20
+      },
+      "text": "+20% armor",
+      "minTier": 1
+    },
+    {
+      "id": "featherweight",
+      "name": "Featherweight",
+      "position": "prefix",
+      "kind": "positive",
+      "weight": 7,
+      "categories": ["any"],
+      "mods": {
+        "weight": -40
+      },
+      "text": "-40% weight",
+      "minTier": 1
+    },
+    {
+      "id": "bulky",
+      "name": "Bulky",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 6,
+      "categories": ["any"],
+      "mods": {
+        "weight": 60,
+        "armor": 10,
+        "damage": 10
+      },
+      "text": "+60% weight, +10% armor and damage",
+      "minTier": 1
+    },
+    {
+      "id": "knock_off",
+      "name": "Knock-Off",
+      "position": "prefix",
+      "kind": "cursed",
+      "weight": 2,
+      "categories": ["any"],
+      "mods": {
+        "damage": -15,
+        "armor": -15,
+        "capacity": -15,
+        "heal": -15
+      },
+      "text": "-15% to its main stats. The logo is spelled wrong.",
+      "minTier": 1
+    },
+    {
+      "id": "rgb_lit",
+      "name": "RGB-Lit",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 8,
+      "categories": ["any"],
+      "mods": {},
+      "text": "+0% performance, +100% style. Glows in rainbow colours (easy to spot)",
+      "minTier": 1,
+      "effect": "rgb_glow"
+    },
+    {
+      "id": "quantum_entangled",
+      "name": "Quantum-Entangled",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 4,
+      "categories": ["ranged", "melee"],
+      "mods": {
+        "damage": 25
+      },
+      "text": "+25% damage. Sometimes moves you 1 m to the side",
+      "minTier": 3,
+      "effect": "random_blink"
+    },
+    {
+      "id": "gold_plated",
+      "name": "Gold-Plated",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 4,
+      "categories": ["any"],
+      "mods": {
+        "damage": 10,
+        "armor": 10,
+        "range": 10,
+        "weight": 50
+      },
+      "text": "+10% damage, armor and range, +50% weight",
+      "minTier": 3
+    },
+    {
+      "id": "buggy",
+      "name": "Buggy",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 6,
+      "categories": ["any"],
+      "mods": {},
+      "text": "Random side effects, e.g. sometimes shoots confetti",
+      "minTier": 1,
+      "effect": "confetti"
+    },
+    {
+      "id": "underclocked",
+      "name": "Underclocked",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 6,
+      "categories": ["ranged", "melee"],
+      "mods": {
+        "rate": -20,
+        "heat": -40
+      },
+      "text": "-20% attack rate, -40% heat",
+      "minTier": 1
+    },
+    {
+      "id": "static_charged",
+      "name": "Static-Charged",
+      "position": "prefix",
+      "kind": "mixed",
+      "weight": 5,
+      "categories": ["ranged", "melee"],
+      "mods": {
+        "energy": 5
+      },
+      "text": "Hits jump to one more enemy nearby. +5% energy use",
+      "minTier": 2,
+      "effect": "chain_hit"
+    },
+    {
+      "id": "bricked",
+      "name": "Bricked",
+      "position": "prefix",
+      "kind": "cursed",
+      "weight": 2,
+      "categories": ["any"],
+      "mods": {
+        "rate": -30,
+        "cooldown": 30
+      },
+      "text": "-30% attack rate, +30% cooldown. Sometimes refuses to work",
+      "minTier": 1,
+      "effect": "refuses"
+    },
+    {
+      "id": "ad_supported",
+      "name": "Ad-Supported",
+      "position": "prefix",
+      "kind": "cursed",
+      "weight": 2,
+      "categories": ["any"],
+      "mods": {
+        "damage": 20
+      },
+      "text": "+20% damage, but it plays a loud jingle every 30 s",
+      "minTier": 1,
+      "effect": "jingle"
+    },
+    {
+      "id": "second_hand",
+      "name": "Second-Hand",
+      "position": "prefix",
+      "kind": "cursed",
+      "weight": 2,
+      "categories": ["any"],
+      "mods": {
+        "damage": -10,
+        "armor": -10,
+        "duration": -10,
+        "capacity": -10
+      },
+      "text": "-10% to its main stats. Previous owner's stickers still on it",
+      "minTier": 1
+    },
+    {
+      "id": "turbo_fan",
+      "name": "Turbo-Fan",
+      "position": "prefix",
+      "kind": "positive",
+      "weight": 6,
+      "categories": ["armor", "back"],
+      "mods": {
+        "heatResist": 20,
+        "thrust": 15
+      },
+      "text": "+20% heat resistance, +15% lift",
+      "minTier": 1
+    },
+    {
+      "id": "of_infinite_bandwidth",
+      "name": "of Infinite Bandwidth",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 8,
+      "categories": ["ranged", "melee", "gadget"],
+      "mods": {
+        "rate": 25,
+        "cooldown": -10
+      },
+      "text": "+25% attack rate (gadgets: -10% cooldown)",
+      "minTier": 1
+    },
+    {
+      "id": "of_the_blue_screen",
+      "name": "of the Blue Screen",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 5,
+      "categories": ["ranged", "melee", "gadget"],
+      "mods": {},
+      "text": "Hits briefly freeze the enemy's HUD",
+      "minTier": 2,
+      "effect": "freeze_hud"
+    },
+    {
+      "id": "of_thermal_throttling",
+      "name": "of Thermal Throttling",
+      "position": "suffix",
+      "kind": "mixed",
+      "weight": 7,
+      "categories": ["ranged", "melee"],
+      "mods": {
+        "damage": 20,
+        "rate": -20
+      },
+      "text": "+20% damage, -20% attack rate",
+      "minTier": 1
+    },
+    {
+      "id": "of_low_latency",
+      "name": "of Low Latency",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 7,
+      "categories": ["ranged", "gadget"],
+      "mods": {
+        "cooldown": -20,
+        "rate": 10
+      },
+      "text": "-20% cooldown, +10% attack rate",
+      "minTier": 1
+    },
+    {
+      "id": "of_the_power_user",
+      "name": "of the Power User",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 7,
+      "categories": ["ranged", "melee", "gadget", "back"],
+      "mods": {
+        "energy": -25,
+        "capacity": 15
+      },
+      "text": "-25% energy use, +15% extra energy",
+      "minTier": 1
+    },
+    {
+      "id": "of_the_night_shift",
+      "name": "of the Night Shift",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 6,
+      "categories": ["any"],
+      "mods": {
+        "damage": 5
+      },
+      "text": "+5% damage, +15% more in dark places",
+      "minTier": 1,
+      "effect": "dark_bonus"
+    },
+    {
+      "id": "of_planned_obsolescence",
+      "name": "of Planned Obsolescence",
+      "position": "suffix",
+      "kind": "cursed",
+      "weight": 2,
+      "categories": ["any"],
+      "mods": {
+        "damage": 10,
+        "armor": 10
+      },
+      "text": "+10% now, then -1% for every minute you carry it",
+      "minTier": 1,
+      "effect": "decay"
+    },
+    {
+      "id": "of_the_chaikhana",
+      "name": "of the Chaikhana",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 5,
+      "categories": ["any"],
+      "mods": {},
+      "text": "Heals you 1 HP per second while you stand still",
+      "minTier": 1,
+      "effect": "rest_heal"
+    },
+    {
+      "id": "of_spaghetti_code",
+      "name": "of Spaghetti Code",
+      "position": "suffix",
+      "kind": "cursed",
+      "weight": 2,
+      "categories": ["any"],
+      "mods": {
+        "range": -15,
+        "reach": -15
+      },
+      "text": "-15% range. Its stats shuffle a little every life",
+      "minTier": 1,
+      "effect": "shuffle"
+    },
+    {
+      "id": "of_fast_charging",
+      "name": "of Fast Charging",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 7,
+      "categories": ["gadget", "back", "maker"],
+      "mods": {
+        "cooldown": -30,
+        "produceEvery": -20,
+        "capacity": 10
+      },
+      "text": "-30% cooldown (makers: food 20% sooner)",
+      "minTier": 1
+    },
+    {
+      "id": "of_extended_warranty",
+      "name": "of Extended Warranty",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 5,
+      "categories": ["armor"],
+      "mods": {
+        "armor": 25
+      },
+      "text": "+25% armor. The first hit of each life does nothing",
+      "minTier": 3,
+      "effect": "first_hit_shield"
+    },
+    {
+      "id": "of_the_mall_cop",
+      "name": "of the Mall Cop",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 7,
+      "categories": ["ranged", "gadget"],
+      "mods": {
+        "range": 15,
+        "radius": 15
+      },
+      "text": "+15% range and radius",
+      "minTier": 1
+    },
+    {
+      "id": "of_lag",
+      "name": "of Lag",
+      "position": "suffix",
+      "kind": "cursed",
+      "weight": 2,
+      "categories": ["ranged", "melee"],
+      "mods": {
+        "damage": 10
+      },
+      "text": "+10% damage, but your hits land 0.2 s late",
+      "minTier": 1,
+      "effect": "delay"
+    },
+    {
+      "id": "of_the_bazaar",
+      "name": "of the Bazaar",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 5,
+      "categories": ["maker"],
+      "mods": {
+        "produceEvery": -15
+      },
+      "text": "Food 15% sooner. Sometimes makes two",
+      "minTier": 1,
+      "effect": "double_food"
+    },
+    {
+      "id": "of_dushanbe_nights",
+      "name": "of Dushanbe Nights",
+      "position": "suffix",
+      "kind": "positive",
+      "weight": 4,
+      "categories": ["any"],
+      "mods": {
+        "damage": 10,
+        "armor": 10,
+        "duration": 10,
+        "capacity": 10
+      },
+      "text": "+10% to its main stats",
+      "minTier": 4
+    }
+  ]
+}

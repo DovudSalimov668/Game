@@ -1,0 +1,26 @@
+Fusion simulator: 10,000 fusions per row, flavour bias 0.1
+
+=== Junk: 2 Refurbished, low quality  (average power 0.02) ===
+Tiers:     Refurbished  52.8%  Stock  29.5%  Overclocked  12.4%  Prototype   3.5%  Quantum   1.8%
+Category:  gadget  18.9%  ranged  18.4%  armor  16.1%  melee  14.9%  back  12.4%  maker  11.5%  junk   7.7%
+Jackpots:    0.6% (config says 0.52%)   affixes per item 0.68   with a cursed affix   9.2%
+Top bases: ayran_fridge   4.0%  tandoor_module   3.8%  samovar   3.8%  shock_baton   2.8%  tangled_cable_ball   2.7%
+
+=== Typical: 3 random parts  (average power 0.37) ===
+Tiers:     Refurbished  34.6%  Stock  21.4%  Overclocked  17.1%  Prototype  15.8%  Quantum  11.1%
+Category:  ranged  18.9%  gadget  18.5%  armor  17.0%  melee  15.3%  maker  11.6%  back  11.6%  junk   7.1%
+Jackpots:    1.3% (config says 1.53%)   affixes per item 1.04   with a cursed affix  12.5%
+Top bases: ayran_fridge   4.0%  tandoor_module   3.9%  samovar   3.8%  tempered_glass_visor   2.8%  keyboard_mace   2.7%
+
+=== Good: 4 Overclocked  (average power 0.62) ===
+Tiers:     Refurbished  22.4%  Stock  15.3%  Overclocked  19.7%  Prototype  25.2%  Quantum  17.5%
+Category:  ranged  19.5%  gadget  19.1%  armor  16.9%  melee  14.7%  back  11.8%  maker  11.1%  junk   6.9%
+Jackpots:    2.2% (config says 2.68%)   affixes per item 1.27   with a cursed affix  16.3%
+Top bases: ayran_fridge   4.1%  tandoor_module   3.5%  samovar   3.5%  solar_shield   2.6%  keyboard_mace   2.5%
+
+=== Best: 4 Quantum, high quality  (average power 0.98) ===
+Tiers:     Refurbished   2.7%  Stock   7.6%  Overclocked  23.6%  Prototype  37.6%  Quantum  28.5%
+Category:  gadget  20.7%  ranged  19.5%  armor  16.6%  melee  14.4%  back  11.7%  maker  10.8%  junk   6.3%
+Jackpots:    5.1% (config says 4.89%)   affixes per item 1.68   with a cursed affix  19.7%
+Top bases: ayran_fridge   3.7%  tandoor_module   3.6%  samovar   3.5%  energy_blade   2.6%  battery_backpack   2.6%
+

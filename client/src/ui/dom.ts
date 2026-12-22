@@ -1,16 +1,28 @@
-/**
- * Tiny DOM helper. All UI is built with createElement + textContent, never innerHTML:
- * textContent treats text as text, so a name like `<img onerror=...>` is shown literally
- * instead of being parsed as HTML (that's how XSS is prevented by construction).
- * ESLint enforces this with a ban on innerHTML/outerHTML/insertAdjacentHTML.
- */
+/** Small DOM helpers. All text goes through textContent (never innerHTML). */
+
+export function byId<T extends HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Element #${id} is missing from index.html`);
+  return element as T;
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  className?: string,
-  text?: string,
+  className = '',
+  text = '',
 ): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
   if (className) element.className = className;
-  if (text !== undefined) element.textContent = text;
+  if (text) element.textContent = text;
   return element;
+}
+
+/** True while the user is typing in a text box (game keys must be ignored then). */
+export function isTyping(): boolean {
+  const active = document.activeElement;
+  return (
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLSelectElement
+  );
 }

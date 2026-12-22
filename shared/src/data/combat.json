@@ -1,0 +1,215 @@
+{
+  "_comment": "Combat tuning (Phase 5). The STATS of a fused weapon (damage, rate, range, heat...) come from fusion; this file says HOW each item works: hitscan or projectile, what a hit does, what a gadget does. Every number can be changed here without touching code. docs/COMBAT.md explains each one.",
+  "rules": {
+    "armorConstant": 100,
+    "maxDamageReduction": 0.8,
+    "heatMax": 100,
+    "heatCoolPerSecond": 30,
+    "heatCoolDelaySeconds": 0.5,
+    "overheatLockSeconds": 3,
+    "ventSeconds": 1.2,
+    "heatResistCap": 60,
+    "respawnSeconds": 5,
+    "spawnProtectionSeconds": 3,
+    "lootDropFraction": 0.3,
+    "lootBagLifetimeSeconds": 120,
+    "killCreditSeconds": 10,
+    "selfReviveHpFraction": 0.5,
+    "selfReviveProtectionSeconds": 2,
+    "aimSpreadMultiplier": 0.4,
+    "aimSpeedMultiplier": 0.75,
+    "meleeArcDegrees": 70,
+    "meleeMaxTargets": 2,
+    "playerHitPadding": 0.08,
+    "darkThreshold": 0.35,
+    "darkBonus": 0.15,
+    "solarEnergyPerSecond": 1.5,
+    "solarCooldownMin": 0.6,
+    "solarCooldownMax": 1.4,
+    "hoverTargetOffset": 4,
+    "hoverAccel": 30,
+    "decayPerMinute": 0.01,
+    "decayFloor": 0.5,
+    "restHealPerSecond": 1,
+    "restMaxSpeed": 0.3,
+    "chainRange": 5,
+    "chainFactor": 0.5,
+    "blinkChance": 0.1,
+    "blinkDistance": 1,
+    "refuseChance": 0.08,
+    "confettiChance": 0.15,
+    "jingleEverySeconds": 30,
+    "hudFreezeSeconds": 1,
+    "lagSeconds": 0.2,
+    "doubleFoodChance": 0.25,
+    "shuffleAmount": 0.1,
+    "rewindSeconds": 5,
+    "portalCooldownSeconds": 1.5,
+    "portalRadius": 0.9,
+    "maxDeployablesPerPlayer": 6,
+    "maxProjectiles": 150
+  },
+  "light": {
+    "_comment": "How bright each part of the mall is (0 = dark, 1 = full sun). Solar items charge faster in bright places; 'of the Night Shift' hits harder in dark ones.",
+    "atriumTop": 1,
+    "atriumBottom": 0.85,
+    "store": 0.7,
+    "concourse": 0.45,
+    "basement": 0.15
+  },
+  "fists": {
+    "name": "Fists",
+    "mode": "melee",
+    "color": "#ffffff",
+    "sound": "thud",
+    "stats": { "damage": 8, "rate": 1.6, "reach": 1.7 }
+  },
+  "weapons": {
+    "beam_rifle": { "mode": "hitscan", "color": "#5ee7ff", "sound": "laser", "spread": 0.006 },
+    "laser_pistol": { "mode": "hitscan", "color": "#ff4d6d", "sound": "laser", "spread": 0.01 },
+    "railgun": { "mode": "hitscan", "color": "#b388ff", "sound": "rail", "pierce": true },
+    "taser_whip": {
+      "mode": "hitscan",
+      "color": "#ffe14d",
+      "sound": "zap",
+      "spread": 0.02,
+      "onHit": { "type": "slow", "amount": 0.4, "seconds": 1.5 }
+    },
+    "drone_launcher": {
+      "mode": "projectile",
+      "color": "#9cff57",
+      "sound": "whoosh",
+      "projectile": { "shape": "drone", "speed": 14, "gravity": 0, "lifetime": 4, "homing": 3 }
+    },
+    "emp_launcher": {
+      "mode": "projectile",
+      "color": "#4dabff",
+      "sound": "thump",
+      "projectile": { "shape": "orb", "speed": 22, "gravity": 6, "lifetime": 3, "explode": true },
+      "onHit": { "type": "emp", "seconds": 2.5 }
+    },
+    "capacitor_shotgun": {
+      "mode": "pellets",
+      "color": "#ffd43b",
+      "sound": "boom",
+      "pellets": 8,
+      "spread": 0.075
+    },
+    "disk_thrower": {
+      "mode": "projectile",
+      "color": "#e0e0e0",
+      "sound": "whoosh",
+      "projectile": { "shape": "disk", "speed": 26, "gravity": 0, "lifetime": 1.6 }
+    },
+    "spark_minigun": { "mode": "hitscan", "color": "#ffb347", "sound": "tick", "spread": 0.03 },
+    "antenna_bow": {
+      "mode": "projectile",
+      "color": "#c0eb75",
+      "sound": "twang",
+      "projectile": { "shape": "arrow", "speed": 40, "gravity": 9, "lifetime": 3 }
+    },
+    "heatsink_hammer": { "mode": "melee", "color": "#ff8c42", "sound": "thud" },
+    "keyboard_mace": { "mode": "melee", "color": "#cfd8dc", "sound": "clack" },
+    "cable_whip": { "mode": "melee", "color": "#ff6b6b", "sound": "whip" },
+    "energy_blade": { "mode": "melee", "color": "#5ee7ff", "sound": "hum" },
+    "shock_baton": {
+      "mode": "melee",
+      "color": "#ffe14d",
+      "sound": "zap",
+      "onHit": { "type": "slow", "amount": 0.25, "seconds": 1 }
+    },
+    "motherboard_axe": { "mode": "melee", "color": "#51cf66", "sound": "thud" },
+    "spare_arm": { "mode": "melee", "color": "#adb5bd", "sound": "thud" },
+    "twin_core_apocalypse": {
+      "mode": "hitscan",
+      "color": "#ff2fd5",
+      "sound": "laser",
+      "beams": 2,
+      "spread": 0.004
+    },
+    "gauss_mart_railgun": {
+      "mode": "charge",
+      "color": "#7cf9ff",
+      "sound": "rail",
+      "pierce": true,
+      "chargeSeconds": 1,
+      "minCharge": 0.3
+    },
+    "thermal_throttle_hammer": {
+      "mode": "melee",
+      "color": "#ff5722",
+      "sound": "thud",
+      "onHit": { "type": "burn", "dps": 5, "seconds": 3, "slow": 0.3 }
+    },
+    "laser_pointer_of_doom": { "mode": "hitscan", "color": "#ff1744", "sound": "rail" }
+  },
+  "gadgets": {
+    "memory_leak_grenade": {
+      "action": "throw",
+      "color": "#9cff57",
+      "projectile": { "shape": "orb", "speed": 14, "gravity": 14, "lifetime": 2 },
+      "zone": { "kind": "leak", "slow": 0.35 }
+    },
+    "emp_grenade": {
+      "action": "throw",
+      "color": "#4dabff",
+      "projectile": { "shape": "orb", "speed": 14, "gravity": 14, "lifetime": 2 },
+      "burst": { "kind": "emp" }
+    },
+    "wifi_scanner": { "action": "scan", "color": "#22d3ee" },
+    "hologram_decoy": { "action": "decoy", "color": "#74c0fc", "hp": 1 },
+    "mini_turret": { "action": "turret", "color": "#ffa94d", "hp": 60, "range": 20 },
+    "router_teleporter": { "action": "blink", "color": "#cc5de8" },
+    "robo_vacuum_buddy": {
+      "action": "vacuum",
+      "color": "#adb5bd",
+      "count": 1,
+      "hp": 30,
+      "speed": 4.5,
+      "range": 20
+    },
+    "smoke_bomb": {
+      "action": "throw",
+      "color": "#ced4da",
+      "projectile": { "shape": "orb", "speed": 14, "gravity": 14, "lifetime": 2 },
+      "zone": { "kind": "smoke" }
+    },
+    "revive_power_bank": { "action": "heal", "color": "#51cf66", "healSeconds": 2 },
+    "overclock_injector": { "action": "speed", "color": "#ff922b" },
+    "the_memory_leak": {
+      "action": "throw",
+      "color": "#69db7c",
+      "projectile": { "shape": "orb", "speed": 14, "gravity": 14, "lifetime": 2 },
+      "zone": { "kind": "leak", "slow": 0.45, "grow": 3 }
+    },
+    "blue_screen_bomb": {
+      "action": "throw",
+      "color": "#1c7ed6",
+      "projectile": { "shape": "orb", "speed": 14, "gravity": 14, "lifetime": 2 },
+      "burst": { "kind": "emp", "freezeHud": true }
+    },
+    "router_of_teleportation": { "action": "portal", "color": "#da77f2" },
+    "robo_vac_commander": {
+      "action": "vacuum",
+      "color": "#ffd43b",
+      "count": 3,
+      "hp": 40,
+      "speed": 5,
+      "range": 25
+    },
+    "quantum_tandoor": {
+      "action": "lob",
+      "color": "#ffb52e",
+      "projectile": { "shape": "samsa", "speed": 20, "gravity": 8, "lifetime": 2.5 }
+    },
+    "the_ctrl_z": { "action": "rewind", "color": "#e599f7" }
+  },
+  "back": {
+    "fan_jet_hover_pack": { "hover": true },
+    "solar_wings": { "hover": true },
+    "battery_backpack": {},
+    "spare_arm": { "autoAttack": true, "reach": 2.2 },
+    "case_frame_rucksack": {},
+    "golden_kazan": {}
+  }
+}

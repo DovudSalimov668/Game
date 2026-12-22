@@ -1,578 +1,752 @@
-/**
- * Seeded procedural mall generator.
- *
- * `generateMall(seed)` is a pure function: the same seed always produces the exact same
- * mall, on every computer. That's how multiplayer avoids sending the level over the
- * network: the server sends one number and every client builds the mall itself.
- *
- * Rule for keeping it deterministic: all randomness comes from the `rng` created from the
- * seed, consumed in a fixed order. No Math.random, no Date, no iteration over Sets/Maps of
- * unknown order.
- */
-import { makeBox, type Box, type Ramp } from '../logic/collision';
-import { chance, mulberry32, pick, randRange, weightedPick, type Rng } from '../rng';
-import { MALL, MALL_HALF_DEPTH, ceilingY, floorY } from './config';
-import { rect, subtractRects, type Rect } from './rects';
-import type { MallLayout, PieceKind, PropKind, PropLayout, StoreLayout } from './types';
-import { KIOSK_NAMES, ZONES, type FixtureStyle, type ZoneDef, type ZoneId } from './zones';
+import storeZonesJson from '../data/storeZones.json';
+import type { Ramp } from '../physics/collisionWorld';
+import {
+  expandRect,
+  makeRect,
+  rectsOverlap,
+  subtractRanges,
+  subtractRects,
+  type Rect,
+} from '../physics/geometry';
+import { createRng, type Rng } from '../rng';
+import type {
+  Decor,
+  LootSpot,
+  LootZoneId,
+  MallLayout,
+  MaterialId,
+  Sign,
+  Solid,
+  SolidKind,
+  SpawnPoint,
+  Store,
+  Workbench,
+  ZoneId,
+} from './types';
 
-/** Shared state while one mall is being built. */
-interface Builder {
-  rng: Rng;
-  layout: MallLayout;
-  usedNames: Set<string>;
+/**
+ * Seeded procedural mall generator (Phase 1 version: 2 floors).
+ *
+ * The same seed ALWAYS produces the same mall, on every computer, because:
+ *  - every random choice comes from our seeded RNG, in a fixed order,
+ *  - we only use + - * / and Math.floor/min/max, whose results are exactly
+ *    defined by the JavaScript standard. We avoid Math.sin/tan/atan2 here:
+ *    the standard lets browsers return slightly different last digits for
+ *    those, which could make two players' malls differ by a hair.
+ *
+ * So the server only has to send a short seed string, not the whole mall.
+ */
+
+interface StoreZone {
+  readonly id: ZoneId;
+  readonly label: string;
+  readonly neon: string;
+  readonly tint: string;
+  readonly names: readonly string[];
 }
 
-const L = MALL.halfLength;
-const D = MALL_HALF_DEPTH;
-const T = MALL.slabThickness;
-const WT = MALL.wallThickness;
+export const STORE_ZONES = storeZonesJson as readonly StoreZone[];
 
-export function generateMall(seed: number): MallLayout {
-  const atrium = rect(-MALL.atrium.halfX, MALL.atrium.halfX, -MALL.atrium.halfZ, MALL.atrium.halfZ);
-  const b: Builder = {
-    rng: mulberry32(seed),
-    usedNames: new Set(),
-    layout: {
-      seed: seed >>> 0,
-      floorCount: MALL.floorCount,
-      bounds: rect(-L, L, -D, D),
-      atrium,
-      pieces: [],
-      stores: [],
-      fixtures: [],
-      escalators: [],
-      props: [],
-      lights: [],
-      exits: [],
-      spawnPoints: [],
-      colliders: [],
-      ramps: [],
-    },
+export const MALL = {
+  WIDTH: 140,
+  DEPTH: 70,
+  FLOORS: 2,
+  FLOOR_HEIGHT: 5,
+  SLAB: 0.3,
+  STORE_DEPTH: 20,
+  WALL: 0.3,
+  /** Shop window/door height; the dark sign band is above it. */
+  STOREFRONT_HEIGHT: 3.2,
+  ATRIUM_DEPTH: 14,
+  /** Horizontal length of an escalator: 5 m rise at ~30 degrees = 5 × √3. */
+  ESCALATOR_RUN: 8.66,
+  ESCALATOR_LANE: 1.4,
+  ESCALATOR_PANEL: 0.15,
+  RAIL_HEIGHT: 1.1,
+  /** Gap between a shelf face and the middle of an item standing in front of it. */
+  LOOT_FACE_OFFSET: 0.24,
+  /** Spacing of loot candidates along a shelf. */
+  LOOT_SPACING: 1.6,
+  /** Fusion Workbench table size (Phase 4). */
+  WORKBENCH_LENGTH: 2,
+  WORKBENCH_DEPTH: 0.9,
+  WORKBENCH_HEIGHT: 0.95,
+} as const;
+
+const COLORS = {
+  white: '#ffffff',
+  wall: '#e7e9f0',
+  outerWall: '#cfd5df',
+  header: '#1a1f2e',
+  pillar: '#eef1f6',
+  basin: '#c9d2de',
+  water: '#46b8ff',
+  plant: '#47b45a',
+  wood: '#b98352',
+  ceilingLight: '#fff6e0',
+  shelfBoard: '#d7dbe3',
+  kiosk: ['#2f9bff', '#ff3fd8', '#ffd23f', '#3fffe0', '#ff8c42'],
+  workbench: '#5a6270',
+} as const;
+
+export function generateMall(seed: string): MallLayout {
+  const rng = createRng(`mall:${seed}`);
+  const M = MALL;
+  const halfW = M.WIDTH / 2;
+  const halfD = M.DEPTH / 2;
+  const concourseHalf = halfD - M.STORE_DEPTH; // 15 m: concourse spans z = -15..15
+
+  const solids: Solid[] = [];
+  const decor: Decor[] = [];
+  const ramps: Ramp[] = [];
+  const stores: Store[] = [];
+  const signs: Sign[] = [];
+  const lootSpots: LootSpot[] = [];
+  // Loot spots use their OWN random stream. If they used `rng`, adding them
+  // would shift every random number after them, and every mall from Phase 1-2
+  // would come out different for the same seed.
+  const lootRng = createRng(`loot-spots:${seed}`);
+  const addLootSpots = (candidates: Omit<LootSpot, 'id'>[], keep: number): void => {
+    for (const spot of shuffled(lootRng, candidates).slice(0, keep)) {
+      lootSpots.push({ ...spot, id: lootSpots.length });
+    }
   };
 
-  buildShell(b);
-  for (let floor = 0; floor < MALL.floorCount; floor++) {
-    buildStoreRow(b, floor, 'south');
-    buildStoreRow(b, floor, 'north');
-  }
-  buildAtrium(b);
-  buildCorridorProps(b);
-  buildLights(b);
-  buildExitsAndSpawns(b);
-  return b.layout;
-}
+  const solid = (
+    kind: SolidKind,
+    material: MaterialId,
+    color: string,
+    minX: number,
+    minY: number,
+    minZ: number,
+    maxX: number,
+    maxY: number,
+    maxZ: number,
+    hidden = false,
+  ): void => {
+    solids.push({
+      kind,
+      material,
+      color,
+      minX,
+      minY,
+      minZ,
+      maxX,
+      maxY,
+      maxZ,
+      ...(hidden ? { hidden } : {}),
+    });
+  };
+  const deco = (
+    material: MaterialId,
+    color: string,
+    minX: number,
+    minY: number,
+    minZ: number,
+    maxX: number,
+    maxY: number,
+    maxZ: number,
+  ): void => {
+    decor.push({ material, color, minX, minY, minZ, maxX, maxY, maxZ });
+  };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function solid(b: Builder, kind: PieceKind, floor: number, box: Box): void {
-  b.layout.pieces.push({ kind, floor, box });
-  b.layout.colliders.push(box);
-}
-
-function addProp(b: Builder, prop: PropLayout, colliders: Box[]): void {
-  b.layout.props.push(prop);
-  b.layout.colliders.push(...colliders);
-}
-
-/** Box from a floor-plan rectangle and a height range. */
-function boxFromRect(r: Rect, y0: number, y1: number): Box {
-  return makeBox(r.minX, y0, r.minZ, r.maxX, y1, r.maxZ);
-}
-
-/** Box centered on (x, z) with the given footprint, standing on y. */
-function centeredBox(
-  x: number,
-  y: number,
-  z: number,
-  sizeX: number,
-  height: number,
-  sizeZ: number,
-) {
-  return makeBox(x - sizeX / 2, y, z - sizeZ / 2, x + sizeX / 2, y + height, z + sizeZ / 2);
-}
-
-/** Splits [min, max] into evenly spaced units of `unit` length separated by `gap`, centered. */
-function segmentLine(min: number, max: number, unit: number, gap: number): [number, number][] {
-  const length = max - min;
-  const count = Math.floor((length + gap) / (unit + gap));
-  if (count <= 0) return [];
-  const total = count * unit + (count - 1) * gap;
-  const start = min + (length - total) / 2;
-  const result: [number, number][] = [];
-  for (let i = 0; i < count; i++) {
-    const s = start + i * (unit + gap);
-    result.push([s, s + unit]);
-  }
-  return result;
-}
-
-// ---------------------------------------------------------------------------
-// Building shell: floor slabs, roof with skylight, exterior walls
-// ---------------------------------------------------------------------------
-
-function buildShell(b: Builder): void {
-  const { atrium, bounds } = b.layout;
-  const F = MALL.floorCount;
-
-  // Slab f is the floor of level f; slab F is the roof. Every slab above the ground floor
-  // has the atrium cut out, so the void runs from the ground floor up to the skylight.
-  for (let f = 0; f <= F; f++) {
-    const pieces = subtractRects(bounds, f === 0 ? [] : [atrium]);
-    for (const r of pieces) solid(b, 'slab', f, boxFromRect(r, floorY(f) - T, floorY(f)));
-  }
-  b.layout.pieces.push({
-    kind: 'skylight',
-    floor: F,
-    box: boxFromRect(atrium, floorY(F) + 0.5, floorY(F) + 0.6),
-  });
-
-  // Exterior walls, one set per floor so floor-based culling can hide them per level.
-  for (let f = 0; f < F; f++) {
-    const y0 = floorY(f) - T;
-    const y1 = f === F - 1 ? floorY(F) + 1 : floorY(f + 1) - T; // parapet on the top floor
-    solid(b, 'exteriorWall', f, makeBox(-L, y0, -D, L, y1, -D + WT));
-    solid(b, 'exteriorWall', f, makeBox(-L, y0, D - WT, L, y1, D));
-    solid(b, 'exteriorWall', f, makeBox(-L, y0, -D + WT, -L + WT, y1, D - WT));
-    solid(b, 'exteriorWall', f, makeBox(L - WT, y0, -D + WT, L, y1, D - WT));
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Stores
-// ---------------------------------------------------------------------------
-
-function pickZone(b: Builder, avoid: ZoneId | null): ZoneDef {
-  return weightedPick(
-    b.rng,
-    ZONES.map((z) => ({ item: z, weight: z.id === avoid ? 0 : z.weight })),
+  // --- Atrium: the big opening in the middle that goes through every floor. ---
+  const atriumLength = rng.int(20, 23) * 2; // 40..46 m, even so the center stays on whole meters
+  const atriumCenterX = rng.int(-6, 6);
+  const atrium = makeRect(
+    atriumCenterX - atriumLength / 2,
+    -M.ATRIUM_DEPTH / 2,
+    atriumCenterX + atriumLength / 2,
+    M.ATRIUM_DEPTH / 2,
   );
-}
 
-/** A unique store name: an unused brand of the zone, or a brand with a suffix. */
-function pickStoreName(b: Builder, zone: ZoneDef): string {
-  const free = zone.brands.filter((name) => !b.usedNames.has(name));
-  let name: string;
-  if (free.length > 0) {
-    name = pick(b.rng, free);
-  } else {
-    const suffixes = [' Express', ' Outlet', ' Plus', ' Mega Store', ' Annex'];
-    const options = zone.brands
-      .flatMap((brand) => suffixes.map((suffix) => brand + suffix))
-      .filter((n) => !b.usedNames.has(n));
-    name =
-      options.length > 0
-        ? pick(b.rng, options)
-        : `${pick(b.rng, zone.brands)} #${b.usedNames.size}`;
-  }
-  b.usedNames.add(name);
-  return name;
-}
-
-function buildStoreRow(b: Builder, floor: number, side: 'north' | 'south'): void {
-  const north = side === 'north';
-  const facing: 1 | -1 = north ? -1 : 1;
-  const frontZ = north ? MALL.corridorHalfWidth : -MALL.corridorHalfWidth;
-  const backZ = north ? D - WT : -(D - WT); // inner face of the exterior wall
-  const y0 = floorY(floor);
-  const y1 = ceilingY(floor);
-  const yFront = y0 + MALL.storefrontHeight;
-
-  // Cut the row into stores of random width; the last store absorbs any leftover.
-  const xStart = -L + WT;
-  const xEnd = L - WT;
-  const spans: [number, number][] = [];
-  let x = xStart;
-  while (xEnd - x > 1e-6) {
-    let width = Math.round(randRange(b.rng, MALL.storeWidth.min, MALL.storeWidth.max) * 2) / 2;
-    if (xEnd - (x + width) < MALL.storeWidth.min) width = xEnd - x;
-    spans.push([x, x + width]);
-    x += width;
-  }
-
-  let previousZone: ZoneId | null = null;
-  spans.forEach(([xa, xb], index) => {
-    const first = index === 0;
-    const last = index === spans.length - 1;
-    const interior = rect(
-      xa + (first ? 0 : WT / 2),
-      xb - (last ? 0 : WT / 2),
-      north ? frontZ + WT / 2 : backZ,
-      north ? backZ : frontZ - WT / 2,
-    );
-
-    // Wall to the next store, plus a pillar where it meets the storefront.
-    if (!last) {
+  // --- Floors, roof and outer walls. ---
+  const fullFloor = makeRect(-halfW, -halfD, halfW, halfD);
+  solid('slab', 'floor', COLORS.white, -halfW, -M.SLAB, -halfD, halfW, 0, halfD);
+  for (let floor = 1; floor <= M.FLOORS; floor++) {
+    const top = floor * M.FLOOR_HEIGHT;
+    // The top "floor" is the roof; the atrium hole there is the skylight.
+    const material: MaterialId = floor === M.FLOORS ? 'concrete' : 'floor';
+    for (const piece of subtractRects(fullFloor, [atrium])) {
       solid(
-        b,
-        'storeWall',
-        floor,
-        makeBox(xb - WT / 2, y0, Math.min(frontZ, backZ), xb + WT / 2, y1, Math.max(frontZ, backZ)),
-      );
-      solid(
-        b,
-        'pillar',
-        floor,
-        makeBox(xb - 0.35, y0, frontZ - 0.35, xb + 0.35, y1, frontZ + 0.35),
+        'slab',
+        material,
+        COLORS.white,
+        piece.minX,
+        top - M.SLAB,
+        piece.minZ,
+        piece.maxX,
+        top,
+        piece.maxZ,
       );
     }
+  }
+  const wallTop = M.FLOORS * M.FLOOR_HEIGHT;
+  const t = 0.5;
+  solid(
+    'wall',
+    'paint',
+    COLORS.outerWall,
+    -halfW - t,
+    -M.SLAB,
+    -halfD - t,
+    -halfW,
+    wallTop,
+    halfD + t,
+  );
+  solid(
+    'wall',
+    'paint',
+    COLORS.outerWall,
+    halfW,
+    -M.SLAB,
+    -halfD - t,
+    halfW + t,
+    wallTop,
+    halfD + t,
+  );
+  solid('wall', 'paint', COLORS.outerWall, -halfW, -M.SLAB, -halfD - t, halfW, wallTop, -halfD);
+  solid('wall', 'paint', COLORS.outerWall, -halfW, -M.SLAB, halfD, halfW, wallTop, halfD + t);
 
-    const zone = pickZone(b, previousZone);
-    previousZone = zone.id;
-    const name = pickStoreName(b, zone);
-    const closed = chance(b.rng, MALL.closedStoreChance);
+  // --- Atrium pillars, from the ground to the roof. ---
+  for (const [px, pz] of [
+    [atrium.minX, atrium.minZ],
+    [atrium.maxX, atrium.minZ],
+    [atrium.minX, atrium.maxZ],
+    [atrium.maxX, atrium.maxZ],
+  ] as const) {
+    solid('pillar', 'paint', COLORS.pillar, px - 0.5, 0, pz - 0.5, px + 0.5, wallTop, pz + 0.5);
+  }
 
-    let entrance: StoreLayout['entrance'] = null;
-    if (!closed) {
-      const margin = 1.5 + MALL.doorWidth / 2 + 0.35;
-      const center = randRange(b.rng, interior.minX + margin, interior.maxX - margin);
-      entrance = { minX: center - MALL.doorWidth / 2, maxX: center + MALL.doorWidth / 2 };
+  // --- Escalators: one pair at each end of the atrium, going up to floor 1. ---
+  const escalatorKeepClear: Rect[] = [];
+  buildEscalatorPair(atrium.minX, -1);
+  buildEscalatorPair(atrium.maxX, 1);
+
+  function buildEscalatorPair(edgeX: number, direction: 1 | -1): void {
+    // direction -1: west pair, high end at the west edge of the atrium, climbing toward -X.
+    const lane = M.ESCALATOR_LANE;
+    const panel = M.ESCALATOR_PANEL;
+    const run = M.ESCALATOR_RUN;
+    const rise = M.FLOOR_HEIGHT;
+    const midGap = panel; // half-width of the middle panel
+    const minX = direction === -1 ? edgeX : edgeX - run;
+    const maxX = direction === -1 ? edgeX + run : edgeX;
+    const lanes: [number, number][] = [
+      [-midGap - lane, -midGap],
+      [midGap, midGap + lane],
+    ];
+    for (const [z0, z1] of lanes) {
+      ramps.push({
+        minX,
+        maxX,
+        minZ: z0,
+        maxZ: z1,
+        lowY: 0,
+        highY: rise,
+        axis: 'x',
+        ascending: direction === 1 ? 1 : -1,
+      });
     }
 
-    // Storefront: glass on both sides of the doorway (or a closed shutter), sign band above.
-    const fz0 = frontZ - WT / 2;
-    const fz1 = frontZ + WT / 2;
-    if (entrance) {
-      if (entrance.minX - interior.minX > 0.05) {
-        solid(b, 'glass', floor, makeBox(interior.minX, y0, fz0, entrance.minX, yFront, fz1));
+    // Side panels: collision only (drawn as smooth slopes by the client). Split
+    // into segments that follow the slope, so the "wall" next to the low end is
+    // low and the one next to the high end is high (handrail height above the steps).
+    const panelLines: [number, number][] = [
+      [-midGap - lane - panel, -midGap - lane],
+      [-midGap, midGap],
+      [midGap + lane, midGap + lane + panel],
+    ];
+    const segments = 6;
+    for (const [z0, z1] of panelLines) {
+      for (let i = 0; i < segments; i++) {
+        const a = minX + (run * i) / segments;
+        const b = minX + (run * (i + 1)) / segments;
+        // Height at whichever end of this segment is higher.
+        const highFraction = direction === 1 ? (i + 1) / segments : 1 - i / segments;
+        const top = highFraction * rise + 1.0;
+        solid('escalator', 'metal', COLORS.white, a, 0, z0, b, top, z1, true);
       }
-      if (interior.maxX - entrance.maxX > 0.05) {
-        solid(b, 'glass', floor, makeBox(entrance.maxX, y0, fz0, interior.maxX, yFront, fz1));
-      }
-    } else {
-      solid(b, 'shutter', floor, makeBox(interior.minX, y0, fz0, interior.maxX, yFront, fz1));
     }
+    // Wall under the high end, so nobody walks under the escalator from behind.
+    // Visible, so it doesn't feel like an invisible wall.
+    const blockMinX = direction === -1 ? edgeX : edgeX - 0.3;
     solid(
-      b,
-      'header',
-      floor,
-      makeBox(interior.minX, yFront, frontZ - 0.25, interior.maxX, y1, frontZ + 0.25),
+      'escalator',
+      'metal',
+      COLORS.white,
+      blockMinX,
+      0,
+      panelLines[0]![0],
+      blockMinX + 0.3,
+      rise - M.SLAB,
+      panelLines[2]![1],
     );
 
-    const signCenterX = entrance
-      ? (entrance.minX + entrance.maxX) / 2
-      : (interior.minX + interior.maxX) / 2;
-    const store: StoreLayout = {
-      id: b.layout.stores.length,
+    // On the upper floor, keep the landing in front of the high end free of benches.
+    const landing =
+      direction === -1
+        ? makeRect(edgeX - 5, panelLines[0]![0] - 1, edgeX, panelLines[2]![1] + 1)
+        : makeRect(edgeX, panelLines[0]![0] - 1, edgeX + 5, panelLines[2]![1] + 1);
+    escalatorKeepClear.push(landing);
+  }
+  const escalatorGap = M.ESCALATOR_LANE + M.ESCALATOR_PANEL * 2; // half-width of the pair incl. panels
+
+  // --- Fountain in the middle of the ground-floor atrium. ---
+  const fountainX = atriumCenterX;
+  solid('fountain', 'concrete', COLORS.basin, fountainX - 3, 0, -3, fountainX + 3, 0.6, 3);
+  deco('water', COLORS.water, fountainX - 2.7, 0.6, -2.7, fountainX + 2.7, 0.63, 2.7);
+  solid('fountain', 'metal', COLORS.white, fountainX - 0.4, 0.6, -0.4, fountainX + 0.4, 2.4, 0.4);
+
+  // --- Spawn points (chosen before decor so decor can stay out of their way). ---
+  const spawnPoints: SpawnPoint[] = [];
+  // yaw 0 faces -Z, PI faces +Z, PI/2 faces -X, -PI/2 faces +X.
+  const faceTowardAtrium = (x: number): number => (x < atriumCenterX ? -Math.PI / 2 : Math.PI / 2);
+  for (const z of [-4, 4]) {
+    spawnPoints.push({ x: atrium.minX - 8, y: 0, z, yaw: faceTowardAtrium(atrium.minX - 8) });
+    spawnPoints.push({ x: atrium.maxX + 8, y: 0, z, yaw: faceTowardAtrium(atrium.maxX + 8) });
+  }
+  spawnPoints.push({ x: atriumCenterX, y: 0, z: -11, yaw: Math.PI });
+  spawnPoints.push({ x: atriumCenterX, y: 0, z: 11, yaw: 0 });
+  for (const dx of [-12, 12]) {
+    spawnPoints.push({ x: atriumCenterX + dx, y: M.FLOOR_HEIGHT, z: -11, yaw: Math.PI });
+    spawnPoints.push({ x: atriumCenterX + dx, y: M.FLOOR_HEIGHT, z: 11, yaw: 0 });
+  }
+  const spawnKeepClear = spawnPoints.map((s) => ({
+    floor: Math.round(s.y / M.FLOOR_HEIGHT),
+    rect: makeRect(s.x - 2.5, s.z - 2.5, s.x + 2.5, s.z + 2.5),
+  }));
+
+  // --- Stores, floor by floor. ---
+  const usedNames = new Set<string>();
+  for (let floor = 0; floor < M.FLOORS; floor++) {
+    const y0 = floor * M.FLOOR_HEIGHT;
+    const ceiling = y0 + M.FLOOR_HEIGHT - M.SLAB;
+    const doorApproaches: Rect[] = [];
+
+    for (const side of ['north', 'south'] as const) {
+      const zones = shuffled(rng, STORE_ZONES);
+      const edges = partition(rng, -halfW, halfW, 12, 20);
+      for (let i = 0; i < edges.length - 1; i++) {
+        const minX = edges[i]!;
+        const maxX = edges[i + 1]!;
+        const zone = zones[i % zones.length]!;
+        const store = buildStore(floor, side, minX, maxX, zone, y0, ceiling, i, edges.length - 1);
+        stores.push(store);
+        const frontZ = side === 'north' ? concourseHalf : -concourseHalf;
+        doorApproaches.push(
+          side === 'north'
+            ? makeRect(store.doorMinX - 0.5, frontZ - 4, store.doorMaxX + 0.5, frontZ)
+            : makeRect(store.doorMinX - 0.5, frontZ, store.doorMaxX + 0.5, frontZ + 4),
+        );
+      }
+    }
+
+    // Concourse ceiling light strips (away from the atrium opening).
+    for (const z of [-11, 11]) {
+      for (let x = -halfW + 4; x + 4 <= halfW - 4; x += 6) {
+        deco('light', COLORS.ceilingLight, x, ceiling - 0.06, z - 0.3, x + 4, ceiling, z + 0.3);
+      }
+    }
+
+    // Upper floors: glass railing around the atrium opening, with gaps where
+    // the escalators arrive.
+    if (floor > 0) {
+      const railTop = y0 + M.RAIL_HEIGHT;
+      const r = 0.1;
+      const rail = (minX: number, minZ: number, maxX: number, maxZ: number): void => {
+        solid('rail', 'glass', COLORS.white, minX, y0, minZ, maxX, railTop, maxZ);
+        deco(
+          'metal',
+          COLORS.white,
+          minX - 0.02,
+          railTop,
+          minZ - 0.02,
+          maxX + 0.02,
+          railTop + 0.06,
+          maxZ + 0.02,
+        );
+        // Invisible "player clip" above the glass: without it you can jump from
+        // a nearby bench over the railing and drop into the atrium by accident.
+        solid('rail', 'glass', COLORS.white, minX, railTop, minZ, maxX, y0 + 2.6, maxZ, true);
+      };
+      rail(atrium.minX - r, atrium.maxZ, atrium.maxX + r, atrium.maxZ + r);
+      rail(atrium.minX - r, atrium.minZ - r, atrium.maxX + r, atrium.minZ);
+      for (const [z0, z1] of subtractRanges(atrium.minZ, atrium.maxZ, [
+        [-escalatorGap, escalatorGap],
+      ])) {
+        rail(atrium.minX - r, z0, atrium.minX, z1);
+        rail(atrium.maxX, z0, atrium.maxX + r, z1);
+      }
+    }
+
+    // Benches, planters and kiosks in the concourse.
+    const keepClear: Rect[] = [
+      expandRect(atrium, 2.5),
+      ...(floor > 0 ? escalatorKeepClear : []),
+      ...doorApproaches,
+      ...spawnKeepClear.filter((s) => s.floor === floor).map((s) => s.rect),
+    ];
+    const placed: Rect[] = [];
+    for (let x = -halfW + 6; x <= halfW - 6; x += 8) {
+      for (const z of [-10.5, -4, 4, 10.5]) {
+        if (!rng.chance(0.4)) continue;
+        const cx = x + rng.int(-2, 2) * 0.5;
+        const roll = rng.int(0, 4);
+        const kind: SolidKind = roll <= 1 ? 'bench' : roll <= 3 ? 'planter' : 'kiosk';
+        const [w, d] = kind === 'bench' ? [2.4, 0.6] : kind === 'planter' ? [1.4, 1.4] : [3, 1.6];
+        const footprint = makeRect(cx - w / 2, z - d / 2, cx + w / 2, z + d / 2);
+        const blocked =
+          keepClear.some((k) => rectsOverlap(k, footprint)) ||
+          placed.some((p) => rectsOverlap(expandRect(p, 1.5), footprint));
+        if (blocked) continue;
+        placed.push(footprint);
+        const { minX, minZ, maxX, maxZ } = footprint;
+        if (kind === 'bench') {
+          solid('bench', 'wood', COLORS.wood, minX, y0, minZ, maxX, y0 + 0.45, maxZ);
+        } else if (kind === 'planter') {
+          solid('planter', 'concrete', COLORS.basin, minX, y0, minZ, maxX, y0 + 0.8, maxZ);
+          // Same footprint as the pot, so there is no ledge to stand on.
+          solid('planter', 'plant', COLORS.plant, minX, y0 + 0.8, minZ, maxX, y0 + 1.7, maxZ);
+        } else {
+          solid('kiosk', 'paint', rng.pick(COLORS.kiosk), minX, y0, minZ, maxX, y0 + 1.1, maxZ);
+          // Kiosks are the food stalls until the real food court arrives (Phase 8).
+          addLootSpots(
+            [-0.8, 0.8].map((dx) => ({
+              x: cx + dx,
+              y: y0 + 1.14,
+              z,
+              floor,
+              zone: 'foodcourt' as LootZoneId,
+              surface: 'kiosk' as const,
+            })),
+            2,
+          );
+          deco(
+            'light',
+            COLORS.ceilingLight,
+            minX + 0.2,
+            y0 + 1.1,
+            minZ + 0.2,
+            maxX - 0.2,
+            y0 + 1.14,
+            maxZ - 0.2,
+          );
+        }
+      }
+    }
+  }
+
+  function buildStore(
+    floor: number,
+    side: 'north' | 'south',
+    minX: number,
+    maxX: number,
+    zone: StoreZone,
+    y0: number,
+    ceiling: number,
+    index: number,
+    count: number,
+  ): Store {
+    const inward = side === 'north' ? 1 : -1; // direction from the shop window into the store
+    const frontZ = side === 'north' ? concourseHalf : -concourseHalf;
+    const backZ = side === 'north' ? halfD : -halfD;
+    const minZ = Math.min(frontZ, backZ);
+    const maxZ = Math.max(frontZ, backZ);
+    const half = M.WALL / 2;
+    const storeWidth = maxX - minX;
+
+    // Party wall on the east side (the outer wall closes the last store).
+    if (index < count - 1) {
+      solid('wall', 'paint', COLORS.wall, maxX - half, y0, minZ, maxX + half, ceiling, maxZ);
+    }
+
+    // Door position.
+    const doorWidth = rng.int(4, 6);
+    const lowest = minX + 2 + doorWidth / 2;
+    const highest = maxX - 2 - doorWidth / 2;
+    const doorCenter = Math.round(rng.range(lowest, highest) * 2) / 2;
+    const doorMinX = doorCenter - doorWidth / 2;
+    const doorMaxX = doorCenter + doorWidth / 2;
+
+    // Shop front: dark sign band, glass windows, metal posts beside the door.
+    const fz0 = frontZ - half;
+    const fz1 = frontZ + half;
+    const glassTop = y0 + M.STOREFRONT_HEIGHT;
+    solid('storefront', 'dark', COLORS.header, minX, glassTop, fz0, maxX, ceiling, fz1);
+    solid('storefront', 'metal', COLORS.white, doorMinX - 0.3, y0, fz0, doorMinX, glassTop, fz1);
+    solid('storefront', 'metal', COLORS.white, doorMaxX, y0, fz0, doorMaxX + 0.3, glassTop, fz1);
+    const glassLeft = minX + (index === 0 ? 0 : half);
+    const glassRight = maxX - (index === count - 1 ? 0 : half);
+    if (doorMinX - 0.3 - glassLeft > 0.05) {
+      solid(
+        'glass',
+        'glass',
+        COLORS.white,
+        glassLeft,
+        y0,
+        frontZ - 0.05,
+        doorMinX - 0.3,
+        glassTop,
+        frontZ + 0.05,
+      );
+    }
+    if (glassRight - (doorMaxX + 0.3) > 0.05) {
+      solid(
+        'glass',
+        'glass',
+        COLORS.white,
+        doorMaxX + 0.3,
+        y0,
+        frontZ - 0.05,
+        glassRight,
+        glassTop,
+        frontZ + 0.05,
+      );
+    }
+
+    // Interior: shelf rows with an aisle straight back from the door, a wall
+    // shelf along the back, and a counter near the entrance.
+    const shelfHeight = rng.pick([1.6, 1.9, 2.2]);
+    const innerMin = minX + 1.2;
+    const innerMax = maxX - 1.2;
+    const aisle: [number, number] = [doorCenter - 1.4, doorCenter + 1.4];
+    const loot: Omit<LootSpot, 'id'>[] = [];
+    const shelfLevels = shelfHeight >= 1.9 ? [0.45, 1.05, 1.55] : [0.45, 1.05];
+    const shelfSpots = (x0: number, x1: number, faceZ: number, outward: 1 | -1): void => {
+      // Shelf boards sticking out of the face (drawn only, no collision), so the
+      // items look like they stand on something instead of floating.
+      for (const level of shelfLevels) {
+        const z0 = faceZ;
+        const z1 = faceZ + outward * (M.LOOT_FACE_OFFSET + 0.12);
+        deco(
+          'shelf',
+          COLORS.shelfBoard,
+          x0 + 0.05,
+          y0 + level - 0.04,
+          Math.min(z0, z1),
+          x1 - 0.05,
+          y0 + level,
+          Math.max(z0, z1),
+        );
+      }
+      for (let x = x0 + 0.8; x <= x1 - 0.6; x += M.LOOT_SPACING) {
+        for (const level of shelfLevels) {
+          loot.push({
+            x,
+            y: y0 + level,
+            z: faceZ + outward * M.LOOT_FACE_OFFSET,
+            floor,
+            zone: zone.id,
+            surface: 'shelf',
+          });
+        }
+      }
+    };
+    for (let depth = 5.5; depth <= M.STORE_DEPTH - 3; depth += 3) {
+      const zc = frontZ + inward * depth;
+      for (const [x0, x1] of subtractRanges(innerMin, innerMax, [aisle])) {
+        if (x1 - x0 < 1.5) continue;
+        solid('shelf', 'shelf', zone.tint, x0, y0, zc - 0.35, x1, y0 + shelfHeight, zc + 0.35);
+        shelfSpots(x0, x1, zc - 0.35, -1);
+        shelfSpots(x0, x1, zc + 0.35, 1);
+      }
+    }
+    const backInner = backZ - inward * (half + 0.01);
+    solid(
+      'shelf',
+      'shelf',
+      zone.tint,
+      minX + 0.5,
+      y0,
+      Math.min(backInner, backInner - inward * 0.6),
+      maxX - 0.5,
+      y0 + 2.4,
+      Math.max(backInner, backInner - inward * 0.6),
+    );
+    shelfSpots(minX + 0.5, maxX - 0.5, backInner - inward * 0.6, -inward as 1 | -1);
+    const leftRoom = doorMinX - minX;
+    const rightRoom = maxX - doorMaxX;
+    const counterX0 = leftRoom >= rightRoom ? minX + 1.5 : doorMaxX + 1;
+    const counterX1 = leftRoom >= rightRoom ? doorMinX - 1 : maxX - 1.5;
+    if (counterX1 - counterX0 >= 1.5) {
+      const width = Math.min(3, counterX1 - counterX0);
+      const zA = frontZ + inward * 2;
+      const zB = frontZ + inward * 3;
+      solid(
+        'counter',
+        'wood',
+        COLORS.wood,
+        counterX0,
+        y0,
+        Math.min(zA, zB),
+        counterX0 + width,
+        y0 + 1,
+        Math.max(zA, zB),
+      );
+      for (let x = counterX0 + 0.6; x <= counterX0 + width - 0.5; x += 1.2) {
+        loot.push({ x, y: y0 + 1, z: (zA + zB) / 2, floor, zone: zone.id, surface: 'counter' });
+      }
+    }
+    // A store has far more shelf space than items: keep a random handful.
+    addLootSpots(loot, Math.min(18, Math.max(8, Math.round(storeWidth * 0.8))));
+
+    // Ceiling light panels tinted with the zone color.
+    for (let depth = 3.5; depth <= M.STORE_DEPTH - 2; depth += 4) {
+      const zc = frontZ + inward * depth;
+      for (let x = minX + 2; x + 1.6 <= maxX - 1.5; x += 3.5) {
+        deco('light', zone.tint, x, ceiling - 0.05, zc - 0.25, x + 1.6, ceiling, zc + 0.25);
+      }
+    }
+
+    // Neon sign above the door, on the concourse side of the dark band.
+    const name = pickName(zone);
+    const signWidth = Math.min(storeWidth - 2, 9);
+    const signX = Math.max(
+      minX + signWidth / 2 + 0.5,
+      Math.min(doorCenter, maxX - signWidth / 2 - 0.5),
+    );
+    signs.push({
+      text: name,
+      color: zone.neon,
+      x: signX,
+      y: (glassTop + ceiling) / 2,
+      z: frontZ - inward * (half + 0.02),
+      width: signWidth,
+      height: signWidth / 8,
+      facing: side === 'north' ? -1 : 1,
+    });
+
+    return {
+      id: `f${floor}-${side}-${index}`,
+      name,
+      zone: zone.id,
       floor,
       side,
-      zone: zone.id,
-      name,
-      interior,
-      frontZ,
-      facing,
-      entrance,
-      sign: {
-        x: signCenterX,
-        y: (yFront + y1) / 2,
-        z: frontZ + facing * 0.27,
-        width: Math.min(interior.maxX - interior.minX - 2, 9),
-        height: 1.3,
-      },
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+      doorMinX,
+      doorMaxX,
     };
-    b.layout.stores.push(store);
-
-    if (entrance) buildStoreInterior(b, store, zone);
-  });
-}
-
-/** Fixture thickness (across the aisle) per style. */
-const FIXTURE_DEPTH: Record<FixtureStyle, number> = {
-  shelf: 0.9,
-  display: 1.2,
-  appliance: 0.9,
-  workbench: 1.0,
-  cabinet: 1.0,
-};
-
-/** Unit length and gap along the aisle per style ([length, gap]); 0 length = one continuous run. */
-const FIXTURE_UNITS: Record<FixtureStyle, [number, number]> = {
-  shelf: [0, 0],
-  display: [2.4, 1.6],
-  appliance: [1.0, 0.25],
-  workbench: [3.0, 1.2],
-  cabinet: [1.0, 0.2],
-};
-
-function buildStoreInterior(b: Builder, store: StoreLayout, zone: ZoneDef): void {
-  const { interior } = store;
-  const north = store.side === 'north';
-  const y0 = floorY(store.floor);
-  const frontClear = 4.2; // open space behind the door
-  const backClear = 1.6;
-  const lineMinZ = north ? interior.minZ + frontClear : interior.minZ + backClear;
-  const lineMaxZ = north ? interior.maxZ - backClear : interior.maxZ - frontClear;
-
-  // Aisles run from the storefront toward the back, so you look down them from the door.
-  const pitch = 3.2;
-  const width = interior.maxX - interior.minX;
-  const count = Math.max(1, Math.floor((width - 2.4) / pitch));
-  const span = (count - 1) * pitch;
-  const startX = (interior.minX + interior.maxX) / 2 - span / 2;
-  const depth = FIXTURE_DEPTH[zone.fixtureStyle];
-  const [unit, gap] = FIXTURE_UNITS[zone.fixtureStyle];
-
-  for (let i = 0; i < count; i++) {
-    const cx = startX + i * pitch;
-    const segments: [number, number][] =
-      unit === 0 ? [[lineMinZ, lineMaxZ]] : segmentLine(lineMinZ, lineMaxZ, unit, gap);
-    for (const [z0, z1] of segments) {
-      const box = makeBox(cx - depth / 2, y0, z0, cx + depth / 2, y0 + zone.fixtureHeight, z1);
-      b.layout.fixtures.push({ floor: store.floor, zone: zone.id, style: zone.fixtureStyle, box });
-      b.layout.colliders.push(box);
-    }
   }
 
-  // Checkout counter near the front, on the side away from the door.
-  if (store.entrance) {
-    const doorCenter = (store.entrance.minX + store.entrance.maxX) / 2;
-    const center = (interior.minX + interior.maxX) / 2;
-    const length = 3;
-    const cx =
-      doorCenter >= center ? interior.minX + 0.6 + length / 2 : interior.maxX - 0.6 - length / 2;
-    const cz = north ? interior.minZ + 1.8 : interior.maxZ - 1.8;
-    const blocksDoor =
-      cx + length / 2 > store.entrance.minX - 0.8 && cx - length / 2 < store.entrance.maxX + 0.8;
-    if (!blocksDoor) {
-      addProp(b, { kind: 'counter', floor: store.floor, x: cx, y: y0, z: cz, rotY: 0 }, [
-        centeredBox(cx, y0, cz, length, 1.1, 0.9),
-      ]);
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Atrium: railings, escalators, fountain, benches, directory boards
-// ---------------------------------------------------------------------------
-
-function buildAtrium(b: Builder): void {
-  const A = MALL.atrium;
-  const E = MALL.escalator;
-  const rt = MALL.railingThickness;
-  const gapHalf = E.laneOffset + E.treadWidth / 2 + E.balustradeWidth;
-
-  // Glass railings around the void on every upper floor, with a gap where escalators arrive.
-  for (let f = 1; f < MALL.floorCount; f++) {
-    const y0 = floorY(f);
-    const y1 = y0 + MALL.railingHeight;
-    const escalatorsArrive = f === 1;
-    solid(b, 'railing', f, makeBox(-A.halfX - rt, y0, A.halfZ, A.halfX + rt, y1, A.halfZ + rt));
-    solid(b, 'railing', f, makeBox(-A.halfX - rt, y0, -A.halfZ - rt, A.halfX + rt, y1, -A.halfZ));
-    for (const sideSign of [1, -1] as const) {
-      const x0 = sideSign > 0 ? A.halfX : -A.halfX - rt;
-      const x1 = x0 + rt;
-      if (escalatorsArrive) {
-        solid(b, 'railing', f, makeBox(x0, y0, -A.halfZ, x1, y1, -gapHalf));
-        solid(b, 'railing', f, makeBox(x0, y0, gapHalf, x1, y1, A.halfZ));
-      } else {
-        solid(b, 'railing', f, makeBox(x0, y0, -A.halfZ, x1, y1, A.halfZ));
+  function pickName(zone: StoreZone): string {
+    for (const name of shuffled(rng, zone.names)) {
+      if (!usedNames.has(name)) {
+        usedNames.add(name);
+        return name;
       }
     }
+    // Every name of this zone is taken: number the branches.
+    let n = 2;
+    while (usedNames.has(`${zone.names[0]} ${n}`)) n++;
+    const name = `${zone.names[0]} ${n}`;
+    usedNames.add(name);
+    return name;
   }
 
-  // Escalators from the ground floor to floor 1. They stand inside the void and arrive at
-  // its east and west edges, so no hole is needed in the upper slab.
-  const rise = MALL.floorHeight;
-  const run = rise / Math.tan((E.slopeDegrees * Math.PI) / 180);
-  for (const sideSign of [1, -1] as const) {
-    const xHigh = sideSign * A.halfX;
-    const xLow = xHigh - sideSign * run;
-    for (const lane of [-1, 1] as const) {
-      const zc = lane * E.laneOffset;
-      const ramp: Ramp = {
-        minX: Math.min(xLow, xHigh),
-        maxX: Math.max(xLow, xHigh),
-        minZ: zc - E.treadWidth / 2,
-        maxZ: zc + E.treadWidth / 2,
-        axis: 'x',
-        rise: sideSign,
-        bottomY: floorY(0),
-        topY: floorY(1),
-      };
-      b.layout.ramps.push(ramp);
-      b.layout.escalators.push({
-        floor: 0,
-        ramp,
-        direction: lane * sideSign < 0 ? 'up' : 'down',
-        landingLength: E.landingLength,
-      });
-
-      // Collision: side rails and the solid body underneath, as small stepped boxes that
-      // follow the slope (one big box would block the ramp itself).
-      for (let i = 0; i < E.segments; i++) {
-        const a = xLow + (sideSign * run * i) / E.segments;
-        const c = xLow + (sideSign * run * (i + 1)) / E.segments;
-        const s0 = Math.min(a, c);
-        const s1 = Math.max(a, c);
-        const heightLow = (rise * i) / E.segments;
-        const heightHigh = (rise * (i + 1)) / E.segments;
-        const railTop = heightHigh + E.railHeight;
-        b.layout.colliders.push(
-          makeBox(s0, 0, ramp.minZ - E.balustradeWidth, s1, railTop, ramp.minZ),
-          makeBox(s0, 0, ramp.maxZ, s1, railTop, ramp.maxZ + E.balustradeWidth),
-        );
-        // The body stays 0.6 m below the ramp surface so it never trips the player walking on it.
-        const bodyTop = heightLow - 0.6;
-        if (bodyTop > 0.3) {
-          b.layout.colliders.push(makeBox(s0, 0, ramp.minZ, s1, bodyTop, ramp.maxZ));
-        }
-      }
-    }
+  // --- Fusion Workbenches (Phase 4): two in the atrium, one in every repair shop. ---
+  // Fixed positions, no random numbers: adding them changes nothing else in
+  // the mall, so every Phase 1-3 seed still gives the same layout and loot.
+  const workbenches: Workbench[] = [];
+  const addWorkbench = (
+    place: string,
+    floor: number,
+    minX: number,
+    minZ: number,
+    maxX: number,
+    maxZ: number,
+  ): void => {
+    const y0 = floor * M.FLOOR_HEIGHT;
+    const top = y0 + M.WORKBENCH_HEIGHT;
+    solid('workbench', 'metal', COLORS.workbench, minX, y0, minZ, maxX, top, maxZ);
+    workbenches.push({
+      id: workbenches.length,
+      floor,
+      place,
+      minX,
+      minY: y0,
+      minZ,
+      maxX,
+      maxY: top,
+      maxZ,
+      x: (minX + maxX) / 2,
+      y: top,
+      z: (minZ + maxZ) / 2,
+    });
+  };
+  {
+    const w = M.WORKBENCH_LENGTH / 2;
+    const d = M.WORKBENCH_DEPTH / 2;
+    // Between the fountain (3 m) and the escalators (from 11.3 m), off the middle line.
+    addWorkbench('atrium', 0, atriumCenterX - 7.5 - w, 5 - d, atriumCenterX - 7.5 + w, 5 + d);
+    addWorkbench('atrium', 0, atriumCenterX + 7.5 - w, -5 - d, atriumCenterX + 7.5 + w, -5 + d);
+  }
+  for (const store of stores) {
+    if (store.zone !== 'repair') continue;
+    // Back corner of the shop, between the last shelf row and the wall shelf.
+    const frontZ = store.side === 'north' ? concourseHalf : -concourseHalf;
+    const inward = store.side === 'north' ? 1 : -1;
+    const zA = frontZ + inward * 16.4;
+    const zB = frontZ + inward * (16.4 + M.WORKBENCH_DEPTH);
+    addWorkbench(
+      store.id,
+      store.floor,
+      store.minX + 0.6,
+      Math.min(zA, zB),
+      store.minX + 0.6 + M.WORKBENCH_LENGTH,
+      Math.max(zA, zB),
+    );
   }
 
-  // Ground floor plaza.
-  const y = floorY(0);
-  addProp(b, { kind: 'fountain', floor: 0, x: 0, y, z: 0, rotY: 0 }, [
-    centeredBox(0, y, 0, 5.2, 0.6, 3.2),
-    centeredBox(0, y, 0, 3.2, 0.6, 5.2),
-    centeredBox(0, y, 0, 0.7, 2.2, 0.7),
-  ]);
-  for (const zSign of [1, -1]) {
-    addProp(b, { kind: 'bench', floor: 0, x: 0, y, z: zSign * 4.0, rotY: 0 }, [
-      centeredBox(0, y, zSign * 4.0, 2.2, 0.5, 0.6),
-    ]);
-    addProp(b, { kind: 'directory', floor: 0, x: 0, y, z: zSign * 6.8, rotY: 0 }, [
-      centeredBox(0, y, zSign * 6.8, 1.8, 2.5, 0.4),
-    ]);
-    for (const xSign of [1, -1]) {
-      addPlanter(b, 0, xSign * 3.0, zSign * 5.0);
-    }
-  }
+  return {
+    seed,
+    width: M.WIDTH,
+    depth: M.DEPTH,
+    floorHeight: M.FLOOR_HEIGHT,
+    floors: M.FLOORS,
+    atrium,
+    solids,
+    decor,
+    ramps,
+    stores,
+    signs,
+    spawnPoints,
+    lootSpots,
+    workbenches,
+  };
 }
 
-function addPlanter(b: Builder, floor: number, x: number, z: number): void {
-  const y = floorY(floor);
-  addProp(b, { kind: 'planter', floor, x, y, z, rotY: 0 }, [centeredBox(x, y, z, 1.4, 0.8, 1.4)]);
+/** Cuts [from, to] into random whole-meter widths between minWidth and maxWidth. */
+function partition(
+  rng: Rng,
+  from: number,
+  to: number,
+  minWidth: number,
+  maxWidth: number,
+): number[] {
+  const edges = [from];
+  let x = from;
+  while (to - x > maxWidth) {
+    const remaining = to - x;
+    // 21..23 m left can't be split into two stores of at least 12 m, so the
+    // last store simply gets a bit wider than maxWidth.
+    if (remaining < 2 * minWidth) break;
+    x += rng.int(minWidth, Math.min(maxWidth, remaining - minWidth));
+    edges.push(x);
+  }
+  edges.push(to);
+  return edges;
 }
 
-// ---------------------------------------------------------------------------
-// Corridor props: kiosks, planters, benches along the center line of each wing
-// ---------------------------------------------------------------------------
-
-function buildCorridorProps(b: Builder): void {
-  for (let floor = 0; floor < MALL.floorCount; floor++) {
-    const y = floorY(floor);
-    for (const wing of [-1, 1]) {
-      let kiosks = 0;
-      const maxKiosks = floor === 0 ? 2 : 1;
-      for (let distance = 24; distance <= 64; distance += 8) {
-        const x = wing * distance;
-        const roll = b.rng();
-        let kind: PropKind | null = null;
-        if (roll < 0.3 && kiosks < maxKiosks) kind = 'kiosk';
-        else if (roll < 0.6) kind = 'planter';
-        else if (roll < 0.85) kind = 'bench';
-
-        if (kind === 'kiosk') {
-          kiosks++;
-          addProp(b, { kind, floor, x, y, z: 0, rotY: 0, label: pick(b.rng, KIOSK_NAMES) }, [
-            centeredBox(x, y, 0, 3.2, 2.7, 2.2),
-          ]);
-        } else if (kind === 'planter') {
-          addPlanter(b, floor, x, 0);
-        } else if (kind === 'bench') {
-          // Two benches back to back.
-          for (const zSign of [1, -1]) {
-            const z = zSign * 0.45;
-            addProp(b, { kind, floor, x, y, z, rotY: 0 }, [centeredBox(x, y, z, 2.2, 0.5, 0.6)]);
-          }
-        }
-      }
-    }
+/** Fisher-Yates shuffle into a new array, using our seeded RNG. */
+function shuffled<T>(rng: Rng, items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
   }
-}
-
-// ---------------------------------------------------------------------------
-// Lights, exit signs, spawn points
-// ---------------------------------------------------------------------------
-
-function buildLights(b: Builder): void {
-  const flickerChance = 0.06;
-  for (let floor = 0; floor < MALL.floorCount; floor++) {
-    const y = ceilingY(floor) - 0.05;
-    for (const wing of [-1, 1]) {
-      for (let d = 19; d <= 67; d += 6) {
-        for (const z of [-4.5, 4.5]) {
-          b.layout.lights.push({
-            floor,
-            x: wing * d,
-            y,
-            z,
-            kind: 'corridor',
-            flicker: chance(b.rng, flickerChance),
-          });
-        }
-      }
-    }
-    // Under the galleries around the atrium (there is ceiling there, unlike over the void).
-    for (let x = -15; x <= 15; x += 6) {
-      for (const z of [-7.25, 7.25]) {
-        b.layout.lights.push({
-          floor,
-          x,
-          y,
-          z,
-          kind: 'corridor',
-          flicker: chance(b.rng, flickerChance),
-        });
-      }
-    }
-    for (const store of b.layout.stores) {
-      if (store.floor !== floor || !store.entrance) continue;
-      const { interior } = store;
-      for (let lx = interior.minX + 3; lx <= interior.maxX - 2; lx += 5) {
-        for (let lz = interior.minZ + 3; lz <= interior.maxZ - 2; lz += 5) {
-          b.layout.lights.push({
-            floor,
-            x: lx,
-            y,
-            z: lz,
-            kind: 'store',
-            flicker: chance(b.rng, flickerChance),
-          });
-        }
-      }
-    }
-  }
-}
-
-/** Yaw that looks from (x, z) toward (tx, tz). See the yaw convention in movement.ts. */
-function yawToward(x: number, z: number, tx: number, tz: number): number {
-  return Math.atan2(-(tx - x), -(tz - z));
-}
-
-function buildExitsAndSpawns(b: Builder): void {
-  for (let floor = 0; floor < MALL.floorCount; floor++) {
-    for (const side of [-1, 1] as const) {
-      b.layout.exits.push({
-        floor,
-        x: side * (L - WT - 0.06),
-        y: floorY(floor) + 3.4,
-        z: 0,
-        facing: side === 1 ? -1 : 1,
-      });
-    }
-  }
-
-  // Spawn points: open floor space away from props, looking toward the atrium.
-  const spots: [number, number, number][] = [
-    [8, 0, 5],
-    [-8, 0, -5],
-    [8, 0, -5],
-    [-8, 0, 5],
-    [30, 0, 5],
-    [-30, 0, -5],
-    [50, 0, -5],
-    [-50, 0, 5],
-    [8, 1, 7.3],
-    [-8, 1, -7.3],
-    [30, 1, -5],
-    [-30, 1, 5],
-  ];
-  for (const [x, floor, z] of spots) {
-    if (floor >= MALL.floorCount) continue;
-    b.layout.spawnPoints.push({ x, y: floorY(floor), z, yaw: yawToward(x, z, 0, z * 0.5) });
-  }
+  return copy;
 }

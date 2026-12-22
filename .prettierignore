@@ -1,6 +1,5 @@
-node_modules
-dist
-coverage
+**/dist/
+**/node_modules/
 package-lock.json
-# The original spec is kept exactly as written.
 GAME_PROMPT.md
+docs/devlog/screenshots/

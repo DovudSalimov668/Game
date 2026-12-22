@@ -1,85 +1,78 @@
+import type { NetworkInterfaceInfo } from 'node:os';
+
 /**
- * Finds the address other laptops on the Wi-Fi should type to reach this server.
+ * Finds the addresses other laptops can use to reach this one.
  *
- * A laptop often has several network adapters: real Wi-Fi, Ethernet, plus virtual ones from
- * WSL, Hyper-V, VirtualBox, Docker or a VPN. Friends can only reach the REAL Wi-Fi/Ethernet
- * address, so we rank the candidates and print the most likely one first. Picking a virtual
- * adapter's IP is the #1 cause of "my friend can't connect".
+ * A laptop usually has several network adapters: Wi-Fi, Ethernet, plus
+ * VIRTUAL ones created by VirtualBox, VMware, WSL/Hyper-V ("vEthernet"),
+ * Docker or VPNs. Friends on your Wi-Fi can only reach the Wi-Fi (or Ethernet)
+ * address. Picking a virtual one is the #1 reason "my friend can't connect",
+ * so we rank addresses and label the suspicious ones.
  */
-import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
+
+export type LanAddressKind = 'wifi' | 'ethernet' | 'virtual' | 'link-local' | 'other';
 
 export interface LanAddress {
-  /** OS name of the adapter, e.g. "Wi-Fi", "Ethernet 2", "vEthernet (WSL)", "wlan0". */
-  interfaceName: string;
   address: string;
-  /** True when the adapter looks like a VM/container/VPN adapter friends can't reach. */
-  likelyVirtual: boolean;
-  /** Higher means more likely to be the right address. Used only for sorting. */
-  score: number;
+  interfaceName: string;
+  kind: LanAddressKind;
 }
 
 const VIRTUAL_ADAPTER =
-  /(vethernet|virtualbox|vbox|vmware|vmnet|hyper-v|wsl|docker|podman|veth|^br-|virbr|tailscale|zerotier|hamachi|wireguard|^wg\d|^tun|^tap|^utun|vpn|npcap|loopback)/i;
-const WIFI_ADAPTER = /(wi-?fi|wlan|wireless|^wl)/i;
-const ETHERNET_ADAPTER = /(ethernet|^eth\d|^en)/i;
+  /vethernet|virtualbox|vbox|vmware|vmnet|hyper-?v|wsl|docker|br-|virbr|veth|tailscale|zerotier|hamachi|radmin|openvpn|wireguard|wg\d|tun\d|tap\d|utun|vpn|npcap|loopback/i;
+const WIFI_ADAPTER = /wi-?fi|wlan|wireless|^wl|airport/i;
+const ETHERNET_ADAPTER = /ethernet|^eth\d|^en[op]\d|^enx|^en\d|lan/i;
 
-function parseIpv4(address: string): number[] | null {
-  const parts = address.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255)) {
-    return null;
-  }
-  return parts;
+function classify(interfaceName: string, address: string): LanAddressKind {
+  // 169.254.x.x means "no DHCP answer": the adapter isn't really connected.
+  if (address.startsWith('169.254.')) return 'link-local';
+  if (VIRTUAL_ADAPTER.test(interfaceName)) return 'virtual';
+  if (WIFI_ADAPTER.test(interfaceName)) return 'wifi';
+  if (ETHERNET_ADAPTER.test(interfaceName)) return 'ethernet';
+  return 'other';
 }
 
-/** 169.254.x.x means "DHCP failed": nobody can reach it, so it's never shown. */
-function isLinkLocal(octets: number[]): boolean {
-  return octets[0] === 169 && octets[1] === 254;
-}
-
-/** 100.64.0.0/10 is carrier-grade NAT, which VPNs like Tailscale use. */
-function isCarrierGradeNat(octets: number[]): boolean {
-  const [a = 0, b = 0] = octets;
-  return a === 100 && b >= 64 && b <= 127;
-}
-
-function privateRangeBonus(octets: number[]): number {
-  const [a = 0, b = 0] = octets;
-  if (a === 192 && b === 168) return 2; // the typical home-router range
-  if (a === 10) return 1;
-  if (a === 172 && b >= 16 && b <= 31) return 1; // also used by Docker/WSL, so a smaller bonus
-  return 0;
-}
-
-export function scoreAddress(interfaceName: string, octets: number[]): LanAddress['score'] {
-  let score = privateRangeBonus(octets);
-  if (WIFI_ADAPTER.test(interfaceName)) score += 3;
-  else if (ETHERNET_ADAPTER.test(interfaceName)) score += 2;
-  if (VIRTUAL_ADAPTER.test(interfaceName) || isCarrierGradeNat(octets)) score -= 10;
-  return score;
-}
+const KIND_ORDER: Record<LanAddressKind, number> = {
+  wifi: 0,
+  ethernet: 1,
+  other: 2,
+  virtual: 3,
+  'link-local': 4,
+};
 
 /**
- * Lists the reachable IPv4 addresses, best guess first.
- * The `interfaces` parameter exists so tests can pass fake adapters.
+ * Pure function (takes the output of `os.networkInterfaces()`), so it can be
+ * unit-tested with fake adapters.
  */
-export function listLanAddresses(
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces(),
-): LanAddress[] {
-  const result: LanAddress[] = [];
+export function rankLanAddresses(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): LanAddress[] {
+  const found: LanAddress[] = [];
   for (const [interfaceName, infos] of Object.entries(interfaces)) {
     for (const info of infos ?? []) {
+      // IPv4 only: everyone types 192.168.x.x, not long IPv6 addresses.
+      // `internal` is the loopback adapter (127.0.0.1), which only reaches yourself.
       if (info.family !== 'IPv4' || info.internal) continue;
-      const octets = parseIpv4(info.address);
-      if (!octets || isLinkLocal(octets)) continue;
-      const score = scoreAddress(interfaceName, octets);
-      result.push({
-        interfaceName,
+      found.push({
         address: info.address,
-        likelyVirtual: VIRTUAL_ADAPTER.test(interfaceName) || isCarrierGradeNat(octets),
-        score,
+        interfaceName,
+        kind: classify(interfaceName, info.address),
       });
     }
   }
-  // Array.prototype.sort is stable, so equal scores keep the OS's adapter order.
-  return result.sort((a, b) => b.score - a.score);
+  return found.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+}
+
+/** Human-readable label for the console banner. */
+export function describeKind(kind: LanAddressKind): string {
+  switch (kind) {
+    case 'wifi':
+      return 'Wi-Fi  <- give this one to your friends';
+    case 'ethernet':
+      return 'Ethernet cable';
+    case 'virtual':
+      return 'virtual/VPN adapter, friends probably CANNOT use this';
+    case 'link-local':
+      return 'not connected (no DHCP), ignore';
+    case 'other':
+      return 'unknown adapter, try it if Wi-Fi is missing';
+  }
 }

@@ -1,130 +1,125 @@
-# Security
+# Security notes
 
-OVERCLOCK MALL runs on a home or dorm LAN among friends, so the threat model is modest:
-**a curious friend with browser DevTools** who wants to cheat or mess with others. It isn't
-built to face the open internet. This document lists what each defense protects against
-and, just as important, what it doesn't. It grows with each phase.
+The game runs on a home or dorm Wi-Fi between friends, but the design still assumes **any client
+may be malicious**: anyone can open DevTools and send hand-crafted Socket.IO messages. This file
+lists what the design prevents and what it doesn't. It grows every phase.
 
-## Threat model
+## In place since Phase 0
 
-| Attacker                                                      | In scope?                                                                           |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| A player editing client JS / sending custom Socket.IO packets | **Yes**: the main concern                                                           |
-| A player flooding the server with messages                    | **Yes**                                                                             |
-| A player injecting HTML/JS through names or chat              | **Yes**                                                                             |
-| Someone else on the same Wi-Fi (not a player)                 | Partly: the server is reachable by anyone on the LAN while it runs                  |
-| An attacker on the internet                                   | **No**: the firewall rule only allows **Private** networks; never port-forward 3000 |
-| Network sniffing on the Wi-Fi                                 | **No**: traffic is plain HTTP/WebSocket (no TLS) because it never leaves the LAN    |
+| Threat                                                                | Defense                                                                                                                                                               | Where                                               |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Malformed or hostile payloads crash the server                        | Every payload is treated as `unknown` and validated at runtime; missing ack callbacks are checked before calling                                                      | `server/src/validation.ts`, `server/src/hello.ts`   |
+| Huge messages to burn CPU/RAM                                         | `maxHttpBufferSize` = 16 KB (Socket.IO default is 1 MB)                                                                                                               | `MAX_MESSAGE_BYTES` in `shared/src/constants.ts`    |
+| Spamming actions (DoS, annoying other players)                        | Per-socket token-bucket rate limits on `pulse` and `ping`                                                                                                             | `server/src/rateLimit.ts`                           |
+| XSS through player names                                              | Names sanitized server-side (control/zero-width/bidi chars and `<>&"'\`` removed, 16 chars max); UI only ever uses `textContent`, never `innerHTML`                   | `shared/src/logic/names.ts`, `client/src/ui/hud.ts` |
+| Impersonation by look-alike names                                     | NFKC normalization and removal of zero-width/bidi-override characters                                                                                                 | same                                                |
+| Log injection (fake lines or ANSI escape codes in the host's console) | Names have control chars removed and are logged through `JSON.stringify`                                                                                              | `server/src/hello.ts`                               |
+| Acting before identifying                                             | A socket that hasn't completed `hello` can't trigger anything                                                                                                         | `server/src/hello.ts`                               |
+| Client choosing its own id or color                                   | Ids (`p1`, `p2`…) and colors are assigned by the server                                                                                                               | `server/src/hello.ts`                               |
+| Old/modified clients with a different protocol                        | `protocolVersion` check on hello                                                                                                                                      | `server/src/validation.ts`                          |
+| Random websites making your browser join the server                   | No CORS configured: Socket.IO v4 refuses cross-origin browser connections                                                                                             | `server/src/hello.ts`                               |
+| Script injection into the served page                                 | `Content-Security-Policy` (scripts and styles only from the server itself, no plugins, no framing), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` | `server/src/index.ts`                               |
+| Server fingerprinting                                                 | `X-Powered-By` header disabled                                                                                                                                        | `server/src/index.ts`                               |
+| Exposure on untrusted networks                                        | Firewall rule allows port 3000 on **Private** networks only                                                                                                           | README, Section 5                                   |
 
-## Defenses in place (Phases 0–1)
+## Added in Phase 2
 
-### 1. Server authority
+| Threat                                                           | Defense                                                                                                                    | Where                                  |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Malformed messages of any kind                                   | Every client message is checked against a zod schema; anything else is dropped                                             | `server/src/validation.ts`             |
+| Teleport / position cheats                                       | Clients only send inputs; the server runs the movement code itself                                                         | `server/src/Game.ts`                   |
+| Speed hacks (moveZ: 50, or sending inputs faster than real time) | Inputs limited to -1..1; each player gets only real elapsed time as simulation budget; queue capped at 1 s                 | `validation.ts`, `Game.tick()`         |
+| Replaying old inputs                                             | Inputs with an already-seen `seq` are dropped                                                                              | `Game.queueInputs()`                   |
+| Choosing your own `dt` (time step)                               | Not part of the protocol: every input is exactly 1/60 s                                                                    | `shared/src/types/messages.ts`         |
+| Non-host starting matches, changing settings, kicking            | Host check on the server for every host action                                                                             | `server/src/Room.ts`                   |
+| Bots or remote players taking over hosting                       | Host = a localhost connection first, else the first human; bots never host                                                 | `Room.hostId`                          |
+| CSS injection via color                                          | Colors must be one of the 8 palette values                                                                                 | `validation.ts`                        |
+| Chat XSS / spam / huge messages                                  | Chat sanitized, max 200 chars, shown with textContent, 4 burst + 1/s rate limit, 16 KB message limit closes the connection | `shared/src/logic/names.ts`, `Room.ts` |
+| Wallhack via snapshots                                           | Interest management: only players within 90 m are sent                                                                     | `Game.snapshotFor()`                   |
+| Impersonation by identical names                                 | Duplicate names get a number ("Dovud 2")                                                                                   | `Room.uniqueName()`                    |
 
-The server owns all state and makes all random rolls. The client sends **requests**, never
-results. Phase 0 showed this with a demo "loot cube" (the client could only ask for a roll);
-Phase 1 removed the demo, and the protocol is now `hello` + `pingCheck` until Phase 2 adds
-movement input. Faking a better result is impossible because the client never produces
-results in the first place.
-_Prevents:_ "I rolled Quantum" lies and, from later phases, fake pickups, damage and
-teleports.
+## Added in Phase 3
 
-### 2. Runtime validation of every message (`server/src/validation.ts`)
+| Threat                                                       | Defense                                                                                                     | Where                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Creating or "upgrading" items                                | Items are rolled only on the server; no message carries item data from the client, only server-issued ids   | `shared/src/logic/items.ts`, `Game.ts` |
+| Picking up items from across the mall                        | Server checks distance from the eyes (3 m + 0.35 m latency slack)                                           | `canReachItem()`, `Game.pickup()`      |
+| Grabbing loot through walls or shop windows                  | Server ray-casts from the eyes to the item against every solid box                                          | `shared/src/logic/pickup.ts`           |
+| Two players taking the same item (duplication)               | The item is removed in the same step that gives it; the second message finds nothing ("Someone was faster") | `Game.pickup()`, `LootSystem.take()`   |
+| Carrying unlimited loot                                      | 30 kg limit checked on the server before adding                                                             | `shared/src/logic/inventory.ts`        |
+| Dropping/eating items you don't own, negative or huge counts | uid format and count range checked by zod; ownership and stack size checked by the inventory code           | `validation.ts`, `removeItem()`        |
+| Instant healing                                              | The server times the eating; effects apply only when it's done, and damage cancels it                       | `Game.finishEating()`                  |
+| Pickup/drop spam, flooding the mall with items               | Item rate limit (8 burst, 6/s); at most 120 dropped items, which expire after 3 minutes                     | `Room.ts`, `LootSystem.drop()`         |
+| Giving yourself items with the test cheats                   | `/give`, `/hurt`, `/tp` are host-only AND only work in dev mode or with `OVERCLOCK_CHEATS=1`                | `Room.ts`                              |
+| Broken or malicious data files                               | `validateItemData()` stops the server at start if a JSON file references unknown items or has bad numbers   | `server/src/index.ts`                  |
+| Tampered hotbar in localStorage                              | Only ids of real food are loaded; the hotbar is UI only, the server re-checks every use                     | `client/src/ui/hotbar.ts`              |
 
-TypeScript types vanish at runtime, so every payload is checked with a **zod** schema:
-types, integer ranges, string length limits, and `strictObject` (unknown extra fields are
-rejected, so `{ ..., isAdmin: true }` fails). Ack callbacks are checked to really be
-functions before they're called.
-_Prevents:_ crashes from malformed data and type confusion (`"1"` instead of `1`).
+## Added in Phase 4
 
-### 3. A packet guard in front of every handler (`server/src/hub.ts`)
+| Threat                                                                            | Defense                                                                                                      | Where                                |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| Predicting a fusion result, or "save-scumming" (rerolling)                        | Each fusion gets a fresh RNG seeded with `crypto.randomInt` on the server, rolled only when the channel ends | `Game.stepFusion()`                  |
+| Choosing your own result or stats                                                 | The client sends only a bench id and item uids; `fuse()` runs on the server                                  | `shared/src/logic/fusion.ts`         |
+| Fusing from anywhere in the mall                                                  | Server checks you stand within 1.8 m (+0.4 m slack) of a real bench, on its floor                            | `Game.benchInReach()`                |
+| Fusing parts you don't own, the same part twice, 1 or 5+ parts, food, the keycard | `validateFusionInput()` plus ownership checks; zod caps the list at 6 uids                                   | `fusion.ts`, `validation.ts`         |
+| Duplicating parts (drop them while they're on the bench)                          | Parts on the bench are locked: drop and eat refuse them until the fusion ends or is cancelled                | `Game.drop()`, `Game.use()`          |
+| Instant fusion                                                                    | The server times the channel; getting hit or walking away cancels it and you keep the parts                  | `Game.stepFusion()`, `Game.damage()` |
+| Two players on one bench                                                          | One fusion per bench at a time ("Someone else is using this workbench")                                      | `Game.benchBusy()`                   |
+| Fusion spam                                                                       | Fusion rate limit (4 burst, 2/s)                                                                             | `Room.ts`                            |
+| `/luck` (forced jackpot)                                                          | Host-only test cheat, only in dev mode or with `OVERCLOCK_CHEATS=1`                                          | `Room.ts`                            |
+| Edited collection log in localStorage                                             | It's only a personal display; only known ids and sane counts are loaded                                      | `client/src/ui/collectionLog.ts`     |
 
-Socket.IO middleware (`socket.use`) inspects each packet before any handler runs:
+## Added in Phase 5
 
-- **Unknown event names are dropped** (allow-list from `CLIENT_EVENT_NAMES`) and logged.
-- **Nothing but `hello` is accepted before a valid hello.**
-- A socket that never says hello is disconnected after 10 s, so idle connections can't pile up.
-- **Version check:** clients with a different `PROTOCOL_VERSION` are rejected with a clear
-  message instead of half-working.
-- **Server full:** at most 8 devices (`MAX_PLAYERS`).
+| Threat                                                                             | Defense                                                                                                                                                                 | Where                                  |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| "I hit Dovud for 500 damage"                                                       | No message carries damage, a target or a hit. The client only sends a FIRE bit inside its input; the server casts the ray, moves the projectile and computes the damage | `server/src/systems/combat.ts`         |
+| Rapid fire (more shots than the weapon allows)                                     | Attack cooldowns count in simulated input time; extra inputs never earn extra steps (Phase 2 budget)                                                                    | `Combat.onStep()`                      |
+| Shooting while overheated, without energy, under EMP, while eating or fusing       | Checked per attack on the server                                                                                                                                        | `Combat.attack()`                      |
+| Resetting heat or a gadget cooldown by unequipping and re-equipping                | Heat and cooldowns are stored per item uid, not per slot                                                                                                                | `PlayerCombat.heat`, `gadgetReadyAt`   |
+| Shooting through walls                                                             | Every ray and projectile is tested against the mall's boxes; explosions need a clear line to you                                                                        | `Combat.hitscan()`, `explode()`        |
+| Equipping items you don't own, parts or junk as weapons, a fake slot (`__proto__`) | zod allows only the 8 slot names; the server checks ownership and `equipError()`                                                                                        | `validation.ts`, `Combat.equip()`      |
+| Being immortal: ignoring damage in your browser                                    | HP lives on the server; at 0 you're knocked out whatever your page shows                                                                                                | `Combat.lethal()`                      |
+| Acting while dead (pick up your own loot bag, fire, use gadgets)                   | Every action checks `combat.dead`; inputs are thrown away until the respawn                                                                                             | `Game.ts`, `Combat`                    |
+| Keeping all your parts on death                                                    | The server picks the 30% for the bag at random                                                                                                                          | `chooseLootDrop()`                     |
+| Spawn camping                                                                      | 3 s spawn protection; respawn as far as possible from your killer and everyone else                                                                                     | `Combat.respawn()`, `Game.pickSpawn()` |
+| Gadget / equip spam                                                                | Rate limits: gear 10 burst, 5/s; gadgets 4 burst, 2/s; plus each gadget's own cooldown                                                                                  | `Room.ts`                              |
+| Moving a gadget to an impossible place (teleport into a wall)                      | Teleports and portals are placed by the server, stopping before walls                                                                                                   | `Combat.blink()`, `placeInFront()`     |
+| `/give beam_rifle 5`, `/hurt`                                                      | Host-only test cheats, only in dev mode or with `OVERCLOCK_CHEATS=1`                                                                                                    | `Room.ts`                              |
 
-### 4. Rate limiting (`server/src/rateLimit.ts`)
+Try the attacks yourself: `node tools/evil-client.mjs` (see the Phase 2 guide, Test 8, and the
+Phase 3, 4 and 5 guides, Test 8).
 
-A token bucket per socket: 60 packets/s overall (burst 120). Later phases add tighter
-per-action buckets (Phase 0's demo cube had 3 rolls/s). A client that keeps hitting the
-limit 200 times in a row is disconnected. The integration tests check both: a burst of 180
-pings gets about 120 answers and no kick; a flood of 1000 gets `RATE_LIMITED` and a
-disconnect.
-_Prevents:_ one client hogging the server's CPU or spamming everyone's screen.
+## Added in Phase 6
 
-### 5. Message size cap
+| Threat                                                      | Defense                                                                                                                         | Where                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| "I destroyed the Mech" / "this robot is at 1 HP"            | Robots exist only on the server. No message names, moves or hurts a robot; only your shots (the FIRE bit) can reach one         | `server/src/systems/robots.ts` |
+| Spawning robots next to someone, or turning them off        | `/spawn` and `/robots` are host-only test cheats, refused unless cheats are on; the robot kind must be one of the 4 known kinds | `Room.ts`, `validation.ts`     |
+| Pulling every robot in the mall onto another player         | Robots have a leash (they give up and go home), a sight range, and only hear noise within a radius                              | `RobotSystem`                  |
+| Freezing mannequins forever with a fake look direction      | The look direction is part of every input already; you can only "look" from where you really are, with a clear line of sight    | `RobotSystem.updateWatched()`  |
+| Hiding from robots behind a modified client                 | Robots see and hear from server positions; what your browser draws doesn't matter                                               | `RobotSystem.sense()`          |
+| Robots as a denial of service (huge numbers, long searches) | At most 40 robots; A\* searches are capped (12,000 cells, 6 per tick) and unreachable goals end instantly (connected areas)     | `NavGrid`, `RobotSystem`       |
 
-`maxHttpBufferSize` is lowered from Socket.IO's default of 1 MB to **16 KB**
-(`MAX_MESSAGE_BYTES`). No legitimate message comes close.
-_Prevents:_ memory and CPU exhaustion from huge payloads.
+Robot positions within 70 m are in your snapshot, so a modified client could draw them through
+walls: the same ESP limit as for players (below).
 
-### 6. XSS prevention: two layers
+## Not prevented (yet, or by design)
 
-1. **Output:** UI code only ever uses `textContent` for network text. ESLint fails the build
-   on `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write`
-   (`eslint.config.js`).
-2. **Input:** `sanitizeDisplayText()` (`shared/src/text.ts`) strips HTML tags, control
-   characters, **bidi overrides (U+202E)** that can visually reverse text, zero-width
-   characters, and "Zalgo" combining-mark stacks; normalizes look-alike full-width letters;
-   and caps the length (by code points, so emoji never get split).
-
-### 7. HTTP security headers (`server/src/app.ts`)
-
-- **Content-Security-Policy:** scripts, styles and connections are allowed only from the
-  game server itself, with no inline scripts and no `eval`. Even if text were ever injected
-  into the page, the browser would refuse to run it.
-- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` / `frame-ancestors 'none'`
-  (no clickjacking via iframes), `Referrer-Policy: no-referrer`.
-- `X-Powered-By` is removed (don't advertise the framework).
-- **No stack traces in responses:** a custom error handler sends plain "Not found" /
-  "Request failed"; Express's default handler would leak file paths and versions.
-- The info page at `/` never echoes request data like the `Host` header (attacker-controlled).
-
-### 8. Static file serving
-
-Files are served by `express.static`, which already handles path traversal
-(`/../../etc/passwd`) safely, so there's no hand-written file serving code to get wrong.
-
-### 9. Phase 1 additions
-
-- **Movement refuses nonsense input.** `stepMovement()` (shared) clamps the move axes to
-  [-1, 1], turns NaN/Infinity into 0 and simulates at most 0.25 s per call. It runs on the
-  client today; in Phase 2 the server runs the same function on received input, so a modded
-  client can't send `moveZ: 1000` to run 1000× faster or a huge `dt` to teleport. Tests
-  cover both.
-- **The `?seed=` URL parameter is user input** and goes through `sanitizeDisplayText()`
-  (max 32 characters) before it's displayed. All UI is still `textContent` only.
-- **Dev-only console hook.** In `npm run dev`, `overclock.teleport(x, y, z)` is available
-  in the browser console for testing. It sits behind `import.meta.env.DEV`, so Vite removes
-  it from the production build (verified: the string is absent from `client/dist`). Once
-  the server owns positions (Phase 2), teleporting locally would only move your own camera
-  until the next correction anyway.
-- **The GPU name** shown in the F3 overlay is read locally and never sent anywhere.
-
-## Known limitations (what this design does NOT prevent)
-
-- **No authentication.** Anyone on the LAN who knows the URL can join while the server runs.
-  Fine for a LAN party; don't run it on public or university Wi-Fi you don't trust.
-- **No encryption (plain HTTP/WS).** Someone sniffing the same Wi-Fi could read game traffic.
-  There are no passwords or personal data in it.
-- **Socket IDs are visible** to other players (in the device list). They're random and grant
-  nothing, but they aren't secrets.
-- **Client-side cheats that don't need the server:** a wallhack-style mod that renders hidden
-  things, or an aimbot that moves the mouse. The server can limit what it sends (interest
-  management in Phase 2 helps), but it can't stop a player from reading what their own
-  browser received.
-- **Denial of service by a determined LAN attacker** (opening thousands of TCP connections)
-  isn't fully mitigated; the per-socket limits only stop single-connection floods.
-
-## Planned (later phases)
-
-- Phase 2: the server simulates movement itself with the shared `stepMovement()` (max
-  speed and collisions enforced by construction, no teleports), name sanitizing
-  (16 chars), chat rate limits, host-only admin commands (the host is whoever connects from
-  localhost).
-- Phase 3+: pickup range and cooldown checks, inventory changes only on the server.
-- Phase 4: fusion RNG seeded per fusion from `crypto`, so results can't be predicted or rerolled.
+- **No encryption (HTTP, not HTTPS).** Anyone on the same Wi-Fi could sniff game traffic. Acceptable
+  for a LAN game between friends; nothing secret is sent. Self-signed HTTPS on a LAN causes browser
+  warnings that are worse for usability.
+- **No authentication.** Anyone who can reach the host's IP can join and pick any name, including a
+  friend's name. Possible future fix: a room password typed by the host.
+- **Host spoofing on the same computer:** any program on the host laptop connects from localhost and counts as host. That's by design (spec 5.5); it's your own laptop.
+- **Aim/position precision:** a cheater can still read every position that IS sent to them (within 90 m).
+- **Loot ESP:** every item in the mall (and its rarity) is sent to every player, so a modified
+  client could highlight Quantum items through walls. Sending only nearby items is possible later if
+  it matters; for a LAN game between friends the simpler design wins.
+- **Wallhacks / ESP**: from Phase 2 on, interest management will avoid sending far-away entities,
+  but anything inside your snapshot radius is in your browser's memory and can be read.
+- **Aimbots / macros**: the server can check that inputs are physically possible (rates, ranges),
+  but can't tell a perfect human from a script. The look direction is part of every input, so an
+  aimbot that snaps to heads is indistinguishable from very fast hands.
+- **Wi-Fi Scanner marks** are drawn by the client from positions it already receives (within 90 m).
+  A cheater could draw them all the time; that's the same ESP limit as above.

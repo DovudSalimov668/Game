@@ -1,0 +1,44 @@
+{
+  "tiers": [
+    {
+      "tier": 1,
+      "name": "Refurbished",
+      "color": "#a3adb8",
+      "dropWeight": 50,
+      "statMultiplier": 0.6,
+      "respawnMultiplier": 1
+    },
+    {
+      "tier": 2,
+      "name": "Stock",
+      "color": "#4fd66f",
+      "dropWeight": 30,
+      "statMultiplier": 0.8,
+      "respawnMultiplier": 1.2
+    },
+    {
+      "tier": 3,
+      "name": "Overclocked",
+      "color": "#3fa2ff",
+      "dropWeight": 14,
+      "statMultiplier": 1,
+      "respawnMultiplier": 1.5
+    },
+    {
+      "tier": 4,
+      "name": "Prototype",
+      "color": "#b45cff",
+      "dropWeight": 5,
+      "statMultiplier": 1.25,
+      "respawnMultiplier": 2.2
+    },
+    {
+      "tier": 5,
+      "name": "Quantum",
+      "color": "#ffb52e",
+      "dropWeight": 1,
+      "statMultiplier": 1.6,
+      "respawnMultiplier": 3.5
+    }
+  ]
+}

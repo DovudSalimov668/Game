@@ -3,17 +3,336 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <title>OVERCLOCK MALL</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='5' fill='%23ffa51f'/%3E%3Crect x='10' y='10' width='12' height='12' rx='2' fill='%230b0f1a'/%3E%3C/svg%3E"
-    />
+    <title>Overclock Mall</title>
+    <!-- Empty icon: stops the browser asking the server for /favicon.ico. -->
+    <link rel="icon" href="data:," />
   </head>
   <body>
-    <!-- Three.js draws into this canvas; the HUD is plain HTML layered on top of it. -->
-    <canvas id="game-canvas" aria-label="3D view"></canvas>
-    <div id="hud"></div>
+    <div id="app"></div>
+
+    <!-- In-game HUD. Values are set with textContent, never innerHTML. -->
+    <div id="hud" class="in-lobby">
+      <div id="crosshair"></div>
+      <!-- Phase 5: combat HUD. -->
+      <div id="hud-hitmarker" hidden></div>
+      <div id="hud-hurt"></div>
+      <div id="hud-arrows"></div>
+      <div id="hud-numbers"></div>
+      <div id="hud-scan"></div>
+      <div id="hud-killfeed"></div>
+      <!-- Phase 6: the Mall Cop Mech's health when it's near and after someone. -->
+      <div id="hud-boss" hidden>
+        <div id="hud-boss-name">Mall Cop Mech</div>
+        <div class="boss-track"><div id="hud-boss-fill"></div></div>
+      </div>
+      <div id="hud-protect" class="banner" hidden></div>
+      <div id="hud-charge" class="charge" hidden><div id="hud-charge-fill"></div></div>
+      <div id="hud-emp" hidden><span>EMP · gadgets offline</span></div>
+      <div id="hud-bluescreen" hidden>
+        <div class="bsod-face">:(</div>
+        <div>Your HUD ran into a problem and needs to restart.</div>
+        <div class="muted">Someone hit you with something "of the Blue Screen".</div>
+      </div>
+      <div id="hud-death" hidden>
+        <div class="death-card">
+          <div class="death-title">KNOCKED OUT</div>
+          <div>by <b id="hud-death-by"></b></div>
+          <div id="hud-death-weapon" class="death-weapon"></div>
+          <div id="hud-death-dropped" class="muted"></div>
+          <div id="hud-death-timer" class="death-timer"></div>
+        </div>
+      </div>
+      <div id="hud-combat">
+        <div id="hud-armor" class="armor-badge" hidden></div>
+        <div id="hud-gadgets" class="gadgets"></div>
+        <div id="hud-weapons" class="weapons"></div>
+      </div>
+      <div id="hud-connection" class="pill pill-connecting">● connecting…</div>
+      <div id="hud-timer" class="timer" hidden>10:00</div>
+      <div id="hud-floor" class="floor-label">Ground floor</div>
+      <div id="hud-stamina" class="stamina hidden"><div id="hud-stamina-fill"></div></div>
+      <div id="hud-toasts"></div>
+
+      <!-- Phase 3: pickup prompt, eating progress, pickup feed, vitals, buffs, hotbar. -->
+      <div id="hud-aim" class="aim" hidden>
+        <div><kbd>E</kbd> Pick up <span id="hud-aim-name"></span></div>
+        <div id="hud-aim-info" class="aim-info"></div>
+      </div>
+      <div id="hud-bench" class="aim bench" hidden><kbd>F</kbd> <span>Fusion Workbench</span></div>
+      <div id="hud-use" class="use" hidden>
+        <div id="hud-use-label"></div>
+        <div class="bar"><div id="hud-use-fill"></div></div>
+      </div>
+      <div id="hud-pickups"></div>
+      <div id="hud-bottom">
+        <div id="hud-buffs"></div>
+        <div class="vitals">
+          <div class="vital hp">
+            <div id="hud-hp-fill" class="fill"></div>
+            <div id="hud-hp-bonus" class="bonus"></div>
+            <span class="vital-label">HP</span
+            ><span id="hud-hp-text" class="vital-text">100 / 100</span>
+          </div>
+          <div class="vital energy">
+            <div id="hud-energy-fill" class="fill"></div>
+            <span class="vital-label">EN</span
+            ><span id="hud-energy-text" class="vital-text">50</span>
+          </div>
+        </div>
+        <div id="hud-hotbar" class="hotbar"></div>
+      </div>
+    </div>
+
+    <!-- Phase 3: the backpack (Tab). -->
+    <div id="inventory" hidden>
+      <div id="inv-card" class="inv-card">
+        <div class="inv-head">
+          <h2>Backpack</h2>
+          <div class="inv-weight">
+            <span id="inv-weight">0.0 / 30 kg</span>
+            <div class="bar"><div id="inv-weight-fill"></div></div>
+          </div>
+          <div class="inv-sort">
+            Sort
+            <button class="btn small" type="button" data-sort="newest">Newest</button>
+            <button class="btn small" type="button" data-sort="type">Type</button>
+            <button class="btn small" type="button" data-sort="tier">Rarity</button>
+          </div>
+        </div>
+        <div class="inv-body">
+          <div class="inv-equip-col">
+            <span class="muted">Equipped</span>
+            <div id="inv-equip" class="inv-equip"></div>
+          </div>
+          <div id="inv-grid" class="inv-grid"></div>
+        </div>
+        <div class="inv-hotbar-row">
+          <span class="muted">Hotbar</span>
+          <div id="inv-hotbar" class="hotbar"></div>
+        </div>
+        <p class="hint">
+          Double-click gear to equip it (or drag it onto a slot) · drag it back to take it off ·
+          drag food onto the hotbar · drag outside this panel to drop · double-click food to eat ·
+          <kbd>Q</kbd> drops one · <kbd>Tab</kbd> closes
+        </p>
+      </div>
+      <div id="inv-tooltip" class="tooltip" hidden></div>
+    </div>
+
+    <!-- Phase 4: the Fusion Workbench screen (F). -->
+    <div id="fusion" hidden>
+      <div class="fusion-card">
+        <div class="fusion-head">
+          <h2 id="fusion-title">Fusion Workbench</h2>
+          <div class="fusion-tabs">
+            <button class="btn small" type="button" data-mode="fuse">Fuse</button>
+            <button class="btn small" type="button" data-mode="disassemble">Disassemble</button>
+            <button class="btn small" type="button" data-mode="reroll">Reroll affixes</button>
+          </div>
+          <button id="fusion-close" class="btn small" type="button">Close (Esc)</button>
+        </div>
+        <div class="fusion-body">
+          <section class="fusion-left">
+            <h3 id="fusion-list-title">Your parts</h3>
+            <div id="fusion-list" class="fusion-list"></div>
+          </section>
+          <section class="fusion-right">
+            <div id="fusion-slots" class="fusion-slots"></div>
+            <div id="fusion-power" class="fusion-power">Power ☆☆☆☆☆</div>
+            <div id="fusion-risk" class="fusion-risk"></div>
+            <div id="fusion-reel" class="fusion-reel" hidden>
+              <div class="reel-sparks"></div>
+              <img id="fusion-reel-img" alt="" />
+            </div>
+            <div id="fusion-progress" class="bar fusion-progress" hidden>
+              <div id="fusion-progress-fill"></div>
+            </div>
+            <button id="fusion-go" class="btn primary fusion-go" type="button">FUSE</button>
+            <div id="fusion-result" class="fusion-result" hidden></div>
+            <p id="fusion-hint" class="hint"></p>
+          </section>
+        </div>
+      </div>
+      <div id="fusion-tooltip" class="tooltip" hidden></div>
+    </div>
+
+    <!-- Phase 4: the collection log (J). -->
+    <div id="collection" hidden>
+      <div class="collection-card">
+        <div class="fusion-head">
+          <h2>Collection log</h2>
+          <span id="collection-count" class="muted"></span>
+          <button id="collection-close" class="btn small" type="button">Close (J)</button>
+        </div>
+        <p class="hint">
+          Every item base and jackpot fusion can make. Gray ones you haven't fused yet. Saved in
+          this browser.
+        </p>
+        <div id="collection-grid" class="collection-grid"></div>
+      </div>
+    </div>
+
+    <!-- Lobby (spec 5.1). -->
+    <div id="lobby" hidden>
+      <div class="lobby-card">
+        <h1>OVERCLOCK MALL</h1>
+        <p id="lobby-status" class="tagline">Connecting…</p>
+        <div class="lobby-grid">
+          <section>
+            <h2>You</h2>
+            <label class="field"
+              >Name <input id="lobby-name" maxlength="16" autocomplete="off" spellcheck="false"
+            /></label>
+            <div class="field">
+              Color
+              <div id="lobby-colors" class="swatches"></div>
+            </div>
+            <button id="lobby-ready" class="btn" type="button">Ready</button>
+            <button id="lobby-join" class="btn primary" type="button" hidden>Join the match</button>
+          </section>
+          <section>
+            <h2>Players <span id="lobby-count" class="muted">0</span></h2>
+            <ul id="lobby-players" class="lobby-players"></ul>
+          </section>
+          <section>
+            <h2>Match <span id="lobby-host-note" class="muted"></span></h2>
+            <label class="field"
+              >Mall seed
+              <span class="row"
+                ><input
+                  id="lobby-seed"
+                  maxlength="32"
+                  autocomplete="off"
+                  spellcheck="false"
+                /><button id="lobby-seed-random" class="btn small" type="button">
+                  Random
+                </button></span
+              ></label
+            >
+            <label class="field"
+              >Length
+              <select id="lobby-length"></select
+            ></label>
+            <label class="field"
+              >Robots
+              <select id="lobby-difficulty"></select
+            ></label>
+            <button id="lobby-start" class="btn primary" type="button" hidden>Start match</button>
+          </section>
+        </div>
+        <p class="hint">The mall behind this panel is a live preview of the chosen seed.</p>
+      </div>
+    </div>
+
+    <!-- Chat (bottom-left). -->
+    <div id="chat">
+      <ol id="chat-log"></ol>
+      <input
+        id="chat-input"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Chat… (Enter to send, /help for commands)"
+      />
+    </div>
+
+    <!-- Shown during a match whenever the mouse is not captured. -->
+    <div id="play-prompt" hidden>
+      <div class="card">
+        <h1>OVERCLOCK MALL</h1>
+        <p class="tagline">Phase 5 · combat and equipment</p>
+        <button id="play-button" type="button">Click to play</button>
+        <p id="play-message" class="message"></p>
+        <table class="controls">
+          <tbody>
+            <tr>
+              <td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td>
+              <td>Move</td>
+            </tr>
+            <tr>
+              <td><kbd>Mouse</kbd></td>
+              <td>Look</td>
+            </tr>
+            <tr>
+              <td><kbd>Space</kbd></td>
+              <td>Jump</td>
+            </tr>
+            <tr>
+              <td><kbd>Shift</kbd></td>
+              <td>Sprint (uses stamina)</td>
+            </tr>
+            <tr>
+              <td><kbd>C</kbd></td>
+              <td>Crouch (hold)</td>
+            </tr>
+            <tr>
+              <td><kbd>E</kbd></td>
+              <td>Pick up the item you look at</td>
+            </tr>
+            <tr>
+              <td><kbd>Left mouse</kbd></td>
+              <td>Attack (no weapon = fists)</td>
+            </tr>
+            <tr>
+              <td><kbd>Right mouse</kbd></td>
+              <td>Aim (zoom, less spread, slower walk)</td>
+            </tr>
+            <tr>
+              <td><kbd>Wheel</kbd> / <kbd>X</kbd></td>
+              <td>Switch weapon</td>
+            </tr>
+            <tr>
+              <td><kbd>R</kbd></td>
+              <td>Vent weapon heat</td>
+            </tr>
+            <tr>
+              <td><kbd>G</kbd> / <kbd>T</kbd></td>
+              <td>Use gadget 1 / gadget 2</td>
+            </tr>
+            <tr>
+              <td><kbd>Space</kbd> (in the air)</td>
+              <td>Hover pack / Solar Wings</td>
+            </tr>
+            <tr>
+              <td><kbd>Tab</kbd></td>
+              <td>Backpack and equipment (double-click gear to equip)</td>
+            </tr>
+            <tr>
+              <td><kbd>F</kbd></td>
+              <td>Fusion Workbench (when you stand next to one)</td>
+            </tr>
+            <tr>
+              <td><kbd>J</kbd></td>
+              <td>Collection log</td>
+            </tr>
+            <tr>
+              <td><kbd>1</kbd>–<kbd>5</kbd></td>
+              <td>Eat / drink from the hotbar</td>
+            </tr>
+            <tr>
+              <td><kbd>Q</kbd></td>
+              <td>Drop one of the selected hotbar item</td>
+            </tr>
+            <tr>
+              <td><kbd>V</kbd></td>
+              <td>First / third person</td>
+            </tr>
+            <tr>
+              <td><kbd>Enter</kbd></td>
+              <td>Chat</td>
+            </tr>
+            <tr>
+              <td><kbd>F3</kbd></td>
+              <td>Debug overlay</td>
+            </tr>
+            <tr>
+              <td><kbd>Esc</kbd></td>
+              <td>Release the mouse</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

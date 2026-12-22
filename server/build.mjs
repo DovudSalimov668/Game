@@ -1,29 +1,24 @@
-// Production build for the server.
+// Production build of the server with esbuild.
 //
-// esbuild bundles our TypeScript (including the @overclock/shared workspace, which is
-// TypeScript source with no build step of its own) into one JavaScript file:
-// server/dist/index.js. Real npm packages (express, socket.io, ...) stay as normal imports,
-// and Node loads them from node_modules at runtime.
-//
-// Why bundle instead of running `tsc`? Node can't import .ts files from node_modules, and
-// @overclock/shared is linked into node_modules by npm workspaces. Bundling inlines it.
+// Why bundle instead of plain `tsc`? Our shared package is TypeScript source
+// (no build step of its own). Node cannot run .ts from node_modules, so we let
+// esbuild inline @overclock/shared into one JS file. Real npm packages
+// (express, socket.io...) stay external and load from node_modules as usual.
 import { build } from 'esbuild';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
-
-const external = Object.keys(pkg.dependencies ?? {}).filter(
-  (name) => !name.startsWith('@overclock/'),
-);
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+const external = Object.keys(pkg.dependencies ?? {}).filter((name) => name !== '@overclock/shared');
 
 await build({
-  entryPoints: ['src/index.ts'],
-  outfile: 'dist/index.js',
+  entryPoints: [fileURLToPath(new URL('./src/index.ts', import.meta.url))],
+  outfile: fileURLToPath(new URL('./dist/index.js', import.meta.url)),
   bundle: true,
   platform: 'node',
   format: 'esm',
   target: 'node22',
-  sourcemap: true,
   external,
+  sourcemap: true,
   logLevel: 'info',
 });

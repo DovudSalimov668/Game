@@ -1,14 +1,13 @@
 {
   "name": "@overclock/shared",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
-  "description": "Types, constants, data and pure game logic shared by client and server.",
+  "description": "Code used by BOTH client and server: types, constants, data and pure game logic.",
   "type": "module",
-  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc -p ."
   }
 }

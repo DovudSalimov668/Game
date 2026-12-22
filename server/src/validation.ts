@@ -1,42 +1,239 @@
-/**
- * Runtime validation of everything a client sends.
- *
- * TypeScript types disappear at runtime. A player who opens the browser console can send
- * `socket.emit('hello', { protocolVersion: 'lol', deviceLabel: 'x'.repeat(1e6) })`, and
- * TypeScript can't stop that. So every payload goes through a schema before the server
- * touches it. We use zod: it describes the expected shape once and returns either a typed
- * value or a list of what was wrong.
- */
+import {
+  DEFAULT_MALL_SEED,
+  DIFFICULTIES,
+  EQUIP_SLOTS,
+  isValidSeed,
+  MALL_SEED_MAX_LENGTH,
+  MATCH_MINUTES_OPTIONS,
+  MAX_INPUTS_PER_MESSAGE,
+  PLAYER_COLORS,
+  PROTOCOL_VERSION,
+  sanitizeChat,
+  sanitizeName,
+  type AdminCommand,
+  type ChatPayload,
+  type DisassemblePayload,
+  type DropPayload,
+  type EquipPayload,
+  type SlotPayload,
+  type UnequipPayload,
+  type FusePayload,
+  type HelloPayload,
+  type InputPayload,
+  type MatchSettings,
+  type PickupPayload,
+  type ProfilePayload,
+  type RerollPayload,
+  type UseItemPayload,
+  ROBOT_KINDS,
+} from '@overclock/shared';
 import { z } from 'zod';
 
 /**
- * `strictObject` rejects unknown extra keys too. The raw label may be longer than what we
- * display, because it's sanitized and cut to MAX_DEVICE_LABEL_LENGTH afterwards, but it's
- * capped so nobody makes the server process a huge string.
+ * Runtime validation of everything a client sends, with zod.
+ *
+ * TypeScript types vanish at runtime; a player can open DevTools and send
+ * `{ moveX: 9999 }`. A zod schema describes what a valid message looks like
+ * and `safeParse` checks a value against it. Anything that doesn't match is
+ * rejected before game code ever sees it.
+ *
+ * Phase 0 had one message and hand-written checks. Phase 2 has ten, so a
+ * schema library saves a lot of repetitive code (and repetitive code is where
+ * validation bugs hide).
  */
-export const helloSchema = z.strictObject({
-  protocolVersion: z.number().int().nonnegative(),
-  deviceLabel: z.string().max(200),
+
+const colorSchema = z.enum(PLAYER_COLORS);
+const nameSchema = z
+  .string()
+  .max(256)
+  .transform((raw, ctx) => {
+    const clean = sanitizeName(raw);
+    if (clean === null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Please use a name with at least one normal letter or digit.',
+      });
+      return z.NEVER;
+    }
+    return clean;
+  });
+
+export const helloSchema = z.object({
+  protocolVersion: z.number().int(),
+  name: nameSchema,
+  color: colorSchema.optional(),
+  bot: z.boolean().optional(),
 });
 
-export function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
+export const profileSchema = z.object({ name: nameSchema, color: colorSchema });
+
+export const settingsSchema = z.object({
+  seed: z
+    .string()
+    .max(MALL_SEED_MAX_LENGTH)
+    .refine(isValidSeed, 'Seed: 1-32 letters, digits, - or _'),
+  matchMinutes: z.union(MATCH_MINUTES_OPTIONS.map((m) => z.literal(m))),
+  difficulty: z.enum(DIFFICULTIES),
+});
 
 /**
- * Socket.IO acknowledgement callbacks arrive as the last argument. A hand-crafted packet can
- * omit it or put something else there, so check before calling it.
+ * One input step. z.number() in zod 4 already rejects NaN and Infinity.
+ * Ranges are strict: a hacked client sending moveX: 50 to run 50x faster is
+ * simply refused.
  */
-export function isAckCallback(value: unknown): value is (...args: never[]) => void {
-  return typeof value === 'function';
+const inputCommandSchema = z.object({
+  seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  moveX: z.number().min(-1).max(1),
+  moveZ: z.number().min(-1).max(1),
+  yaw: z.number().min(-1e6).max(1e6),
+  pitch: z.number().min(-Math.PI).max(Math.PI),
+  buttons: z.number().int().min(0).max(255),
+});
+
+export const inputSchema = z.object({
+  inputs: z.array(inputCommandSchema).min(1).max(MAX_INPUTS_PER_MESSAGE),
+});
+
+export const chatSchema = z.object({
+  text: z
+    .string()
+    .max(2000)
+    .transform((raw, ctx) => {
+      const clean = sanitizeChat(raw);
+      if (clean === null) {
+        ctx.addIssue({ code: 'custom', message: 'empty' });
+        return z.NEVER;
+      }
+      return clean;
+    }),
+});
+
+/** Item ids look like "i1a" and the server makes them; anything else can't be ours. */
+const itemUidSchema = z.string().regex(/^i[0-9a-z]{1,10}$/);
+
+export const pickupSchema = z.object({
+  worldId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+});
+
+/** Drop count: a whole number, at least 1. "Drop -5 GPUs" is refused here already. */
+export const dropSchema = z.object({
+  uid: itemUidSchema,
+  count: z.number().int().min(1).max(99),
+});
+
+export const useItemSchema = z.object({ uid: itemUidSchema });
+
+export const adminSchema = z.discriminatedUnion('command', [
+  z.object({ command: z.literal('endMatch') }),
+  z.object({ command: z.literal('kick'), targetId: z.string().max(16) }),
+  z.object({
+    command: z.literal('give'),
+    defId: z.string().regex(/^[a-z0-9_]{1,40}$/),
+    tier: z.number().int().min(1).max(5).optional(),
+    count: z.number().int().min(1).max(20).optional(),
+  }),
+  z.object({ command: z.literal('hurt'), amount: z.number().min(1).max(1000) }),
+  z.object({
+    command: z.literal('tp'),
+    x: z.number().min(-500).max(500),
+    y: z.number().min(-5).max(50),
+    z: z.number().min(-500).max(500),
+  }),
+  z.object({ command: z.literal('luck') }),
+  z.object({ command: z.literal('spawnRobot'), kind: z.enum(ROBOT_KINDS) }),
+  z.object({ command: z.literal('robots'), mode: z.enum(['on', 'off', 'clear']) }),
+]);
+
+/** Phase 4. Bench ids are small numbers; the Game checks they exist and are close. */
+const benchIdSchema = z.number().int().min(0).max(255);
+
+/** Up to 6 uids here so a 1-part or 5-part request gets a friendly message from the Game. */
+export const fuseSchema = z.object({
+  benchId: benchIdSchema,
+  uids: z.array(itemUidSchema).min(1).max(6),
+});
+
+export const disassembleSchema = z.object({ benchId: benchIdSchema, uid: itemUidSchema });
+
+export const rerollSchema = z.object({
+  benchId: benchIdSchema,
+  uid: itemUidSchema,
+  partUid: itemUidSchema,
+});
+
+/** Phase 5: slots are a fixed list; "weapon3" or "__proto__" is refused here. */
+const equipSlotSchema = z.enum(EQUIP_SLOTS);
+
+export const equipSchema = z.object({ uid: itemUidSchema, slot: equipSlotSchema });
+export const unequipSchema = z.object({ slot: equipSlotSchema });
+export const slotSchema = z.object({ slot: z.union([z.literal(0), z.literal(1)]) });
+
+export const readySchema = z.boolean();
+
+export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+function parseWith<T>(schema: z.ZodType<T>, raw: unknown): ParseResult<T> {
+  const result = schema.safeParse(raw);
+  if (result.success) return { ok: true, value: result.data };
+  return { ok: false, error: result.error.issues[0]?.message ?? 'Invalid message.' };
 }
 
-/** Reads the PORT environment variable. Throws with a clear message on nonsense values. */
+export function parseHello(raw: unknown): ParseResult<HelloPayload> {
+  const result = parseWith(helloSchema, raw);
+  if (!result.ok) return result;
+  if (result.value.protocolVersion !== PROTOCOL_VERSION) {
+    return {
+      ok: false,
+      error:
+        `Version mismatch (server ${PROTOCOL_VERSION}, your page ${result.value.protocolVersion}). ` +
+        'Refresh the page with Ctrl+F5.',
+    };
+  }
+  return result;
+}
+
+export const parseProfile = (raw: unknown): ParseResult<ProfilePayload> =>
+  parseWith(profileSchema, raw);
+export const parseSettings = (raw: unknown): ParseResult<MatchSettings> =>
+  parseWith(settingsSchema, raw);
+export const parseInput = (raw: unknown): ParseResult<InputPayload> => parseWith(inputSchema, raw);
+export const parseChat = (raw: unknown): ParseResult<ChatPayload> => parseWith(chatSchema, raw);
+export const parseAdmin = (raw: unknown): ParseResult<AdminCommand> => parseWith(adminSchema, raw);
+export const parseReady = (raw: unknown): ParseResult<boolean> => parseWith(readySchema, raw);
+export const parsePickup = (raw: unknown): ParseResult<PickupPayload> =>
+  parseWith(pickupSchema, raw);
+export const parseDrop = (raw: unknown): ParseResult<DropPayload> => parseWith(dropSchema, raw);
+export const parseUseItem = (raw: unknown): ParseResult<UseItemPayload> =>
+  parseWith(useItemSchema, raw);
+export const parseFuse = (raw: unknown): ParseResult<FusePayload> => parseWith(fuseSchema, raw);
+export const parseDisassemble = (raw: unknown): ParseResult<DisassemblePayload> =>
+  parseWith(disassembleSchema, raw);
+export const parseReroll = (raw: unknown): ParseResult<RerollPayload> =>
+  parseWith(rerollSchema, raw);
+
+export const parseEquip = (raw: unknown): ParseResult<EquipPayload> => parseWith(equipSchema, raw);
+export const parseUnequip = (raw: unknown): ParseResult<UnequipPayload> =>
+  parseWith(unequipSchema, raw);
+export const parseSlot = (raw: unknown): ParseResult<SlotPayload> => parseWith(slotSchema, raw);
+
+/** Parses the PORT environment variable. Falls back to `fallback` if it is missing. */
 export function parsePort(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === '') return fallback;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new RangeError(`PORT must be a whole number between 1 and 65535, got "${raw}"`);
+    throw new RangeError(`PORT must be a whole number from 1 to 65535, got "${raw}".`);
   }
   return port;
+}
+
+/** Parses the MALL_SEED environment variable (the default seed shown in the lobby). */
+export function parseMallSeed(raw: string | undefined): string {
+  if (raw === undefined || raw.trim() === '') return DEFAULT_MALL_SEED;
+  const seed = raw.trim();
+  if (!isValidSeed(seed)) {
+    throw new RangeError(
+      `MALL_SEED must be 1-${MALL_SEED_MAX_LENGTH} letters, digits, "-" or "_", got "${raw}".`,
+    );
+  }
+  return seed;
 }

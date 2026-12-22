@@ -1,0 +1,177 @@
+[
+  {
+    "id": "chocolate_milk",
+    "name": "Chocolate Milk",
+    "tier": 2,
+    "weight": 0.35,
+    "maxStack": 3,
+    "useTime": 0.8,
+    "useSlow": 0.85,
+    "effects": [{ "type": "heal", "amount": 40, "duration": 4 }],
+    "model": { "shape": "carton", "color": "#7a4a2a", "accent": "#f4efe6" },
+    "flavor": "The iconic healing item. Shake well. Drink fast."
+  },
+  {
+    "id": "protein_bar",
+    "name": "Protein Bar",
+    "tier": 2,
+    "weight": 0.08,
+    "maxStack": 3,
+    "useTime": 1,
+    "useSlow": 0.8,
+    "effects": [
+      { "type": "maxHp", "amount": 25, "duration": 90 },
+      { "type": "heal", "amount": 20 }
+    ],
+    "model": { "shape": "bar", "color": "#3a2418", "accent": "#ff8c42" },
+    "flavor": "Tastes like cardboard that went to the gym."
+  },
+  {
+    "id": "non",
+    "name": "Non",
+    "tier": 1,
+    "weight": 0.25,
+    "maxStack": 5,
+    "useTime": 0.5,
+    "useSlow": 0.9,
+    "effects": [{ "type": "heal", "amount": 15 }],
+    "model": { "shape": "bread", "color": "#d99a4e", "accent": "#a8662a" },
+    "flavor": "Round bread straight from the tandoor, with a stamped pattern in the middle. Never put it upside down."
+  },
+  {
+    "id": "samsa",
+    "name": "Samsa",
+    "tier": 2,
+    "weight": 0.2,
+    "maxStack": 3,
+    "useTime": 1.5,
+    "useSlow": 0.7,
+    "effects": [{ "type": "heal", "amount": 45 }],
+    "model": { "shape": "samsa", "color": "#e0a54a", "accent": "#f5e2b8" },
+    "flavor": "Golden, flaky, filled with meat and onion. The most common food-court heal for a reason."
+  },
+  {
+    "id": "plov",
+    "name": "Plov",
+    "tier": 4,
+    "weight": 0.6,
+    "maxStack": 1,
+    "useTime": 3,
+    "useSlow": 0.45,
+    "effects": [
+      { "type": "heal", "amount": 80 },
+      { "type": "buff", "stat": "damageResist", "amount": 0.15, "duration": 30 }
+    ],
+    "model": { "shape": "bowl", "color": "#f0a030", "accent": "#e8e2d4" },
+    "flavor": "A full bowl from the big kazan, with carrots, rice and lamb. Worth standing still for."
+  },
+  {
+    "id": "lagman",
+    "name": "Lagman",
+    "tier": 2,
+    "weight": 0.5,
+    "maxStack": 1,
+    "useTime": 2,
+    "useSlow": 0.6,
+    "effects": [
+      { "type": "heal", "amount": 35 },
+      { "type": "buff", "stat": "staminaRegen", "amount": 0.2, "duration": 30 }
+    ],
+    "model": { "shape": "bowl", "color": "#d8c48a", "accent": "#c0392b" },
+    "flavor": "Hand-pulled noodles in a rich broth. Slurping is part of the recipe."
+  },
+  {
+    "id": "shashlik",
+    "name": "Shashlik",
+    "tier": 3,
+    "weight": 0.3,
+    "maxStack": 2,
+    "useTime": 1.5,
+    "useSlow": 0.7,
+    "effects": [
+      { "type": "heal", "amount": 20 },
+      { "type": "buff", "stat": "damage", "amount": 0.15, "duration": 30 }
+    ],
+    "model": { "shape": "skewer", "color": "#8a3a1f", "accent": "#c0c6cc" },
+    "flavor": "Grilled over coals on a long metal skewer. Smells like victory."
+  },
+  {
+    "id": "kompot",
+    "name": "Kompot",
+    "tier": 2,
+    "weight": 0.5,
+    "maxStack": 2,
+    "useTime": 0.8,
+    "useSlow": 0.85,
+    "effects": [{ "type": "buff", "stat": "speed", "amount": 0.3, "duration": 20 }],
+    "model": { "shape": "jar", "color": "#c2185b", "accent": "#ffd23f" },
+    "flavor": "Homemade fruit drink in a glass jar. All the speed of an energy drink, none of the crash."
+  },
+  {
+    "id": "green_tea",
+    "name": "Green Tea",
+    "tier": 3,
+    "weight": 0.2,
+    "maxStack": 2,
+    "useTime": 1.2,
+    "useSlow": 0.8,
+    "effects": [
+      { "type": "cleanse" },
+      { "type": "buff", "stat": "cooldown", "amount": 0.4, "duration": 45 }
+    ],
+    "model": { "shape": "teacup", "color": "#f4efe6", "accent": "#5aa04a" },
+    "flavor": "Poured in the chaikhana corner, from a teapot that has seen everything."
+  },
+  {
+    "id": "ayran",
+    "name": "Ayran",
+    "tier": 1,
+    "weight": 0.4,
+    "maxStack": 2,
+    "useTime": 0.8,
+    "useSlow": 0.85,
+    "effects": [{ "type": "clearHeat" }, { "type": "heal", "amount": 10 }],
+    "model": { "shape": "bottle", "color": "#f7f7f2", "accent": "#3fa2ff" },
+    "flavor": "Cold, salty and fizzy. Instantly cools down anything that is too hot, including you."
+  },
+  {
+    "id": "halva",
+    "name": "Halva",
+    "tier": 2,
+    "weight": 0.2,
+    "maxStack": 3,
+    "useTime": 1,
+    "useSlow": 0.8,
+    "effects": [{ "type": "energy", "amount": 50 }],
+    "model": { "shape": "block", "color": "#d9c49a", "accent": "#8a6a3a" },
+    "flavor": "Sweet, crumbly and dense enough to power a small appliance."
+  },
+  {
+    "id": "navvot",
+    "name": "Navvot",
+    "tier": 3,
+    "weight": 0.1,
+    "maxStack": 3,
+    "useTime": 0.6,
+    "useSlow": 0.9,
+    "effects": [{ "type": "buff", "stat": "energyRegen", "amount": 3, "duration": 30 }],
+    "model": { "shape": "crystal", "color": "#f2e6c8", "accent": "#c9a54a" },
+    "flavor": "Crystal sugar on a string. Goes perfectly with green tea."
+  },
+  {
+    "id": "golden_chocolate_milk",
+    "name": "Golden Chocolate Milk",
+    "tier": 5,
+    "weight": 0.35,
+    "maxStack": 1,
+    "useTime": 0.8,
+    "useSlow": 0.85,
+    "effects": [
+      { "type": "fullHeal" },
+      { "type": "heal", "amount": 50, "duration": 10 },
+      { "type": "reviveCharge" }
+    ],
+    "model": { "shape": "carton", "color": "#ffc93f", "accent": "#fff1b8" },
+    "flavor": "Legends say it was brewed in the server room. Full heal, regeneration and a second chance."
+  }
+]

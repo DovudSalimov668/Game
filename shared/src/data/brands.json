@@ -1,0 +1,22 @@
+[
+  { "name": "Corecraft", "categories": ["compute", "structural"] },
+  { "name": "Siliqon", "categories": ["compute", "signal"] },
+  { "name": "ByteForge", "categories": ["compute", "power", "thermal"] },
+  { "name": "Voltrix", "categories": ["power", "electromagnetic"] },
+  { "name": "Ampwell", "categories": ["power", "solar"] },
+  { "name": "Heliox", "categories": ["solar"] },
+  { "name": "SunStack", "categories": ["solar", "power"] },
+  { "name": "Chillwerk", "categories": ["thermal"] },
+  { "name": "Polar Pine", "categories": ["thermal", "structural"] },
+  { "name": "Fluxmore", "categories": ["electromagnetic", "audio"] },
+  { "name": "Torqueline", "categories": ["electromagnetic", "structural"] },
+  { "name": "Lumenix", "categories": ["optic"] },
+  { "name": "Nimbus", "categories": ["signal", "optic"] },
+  { "name": "Pocketwave", "categories": ["signal", "power"] },
+  { "name": "Sonaro", "categories": ["audio"] },
+  { "name": "Bassment", "categories": ["audio"] },
+  { "name": "Strutline", "categories": ["structural"] },
+  { "name": "Tinkerhaus", "categories": ["tool", "signal"] },
+  { "name": "Solderbee", "categories": ["tool"] },
+  { "name": "Unknown Origin", "categories": ["special"] }
+]

@@ -1,50 +1,98 @@
+import type { ConnectionStatus } from '../net/NetClient';
+import { byId } from './dom';
+
 /**
- * In-game HUD: crosshair, stamina bar, and a location label ("Floor 1 · ByteForge PC").
- * DOM elements are only touched when a value actually changes: writing to the DOM every
- * frame forces the browser to redo layout work for nothing.
+ * HTML overlay on top of the 3D canvas: crosshair, stamina bar, connection
+ * pill, the "click to play" screen and short toast messages.
+ *
+ * SECURITY RULE for all UI code: text from other players or the network is
+ * only ever written with `textContent`, never `innerHTML` (prevents XSS).
  */
-import { MOVEMENT } from '@overclock/shared';
-import { el } from './dom';
+export interface Hud {
+  setConnection(
+    status: ConnectionStatus,
+    detail: string,
+    players: number,
+    pingMs: number | null,
+  ): void;
+  setStamina(fraction: number): void;
+  /** Floor number and the store you're standing in (null = in the concourse). */
+  setLocation(floor: number, store: string | null): void;
+  showPlayPrompt(visible: boolean): void;
+  setPromptMessage(message: string): void;
+  toast(message: string): void;
+  /** Milliseconds left in the match, or null to hide the timer. */
+  setTimer(msLeft: number | null): void;
+  /** Hides the in-game HUD (crosshair, stamina, floor) while in the lobby. */
+  setInGame(inGame: boolean): void;
+  /** The element the user clicks to start playing. */
+  readonly playButton: HTMLElement;
+}
 
-export class Hud {
-  private readonly root = el('div', 'hud');
-  private readonly staminaWrap = el('div', 'stamina');
-  private readonly staminaFill = el('div', 'stamina-fill');
-  private readonly location = el('div', 'location');
-  private readonly hint = el('div', 'hud-hint', 'F3 debug · Esc menu');
-  private lastStamina = -1;
-  private lastExhausted = false;
-  private lastLocation = '';
+export function createHud(): Hud {
+  const pill = byId('hud-connection');
+  const staminaWrap = byId('hud-stamina');
+  const staminaFill = byId('hud-stamina-fill');
+  const floorLabel = byId('hud-floor');
+  const prompt = byId('play-prompt');
+  const promptMessage = byId('play-message');
+  const toasts = byId('hud-toasts');
+  const playButton = byId('play-button');
+  const timer = byId('hud-timer');
+  const hudRoot = byId('hud');
+  let lastTimerText = '';
 
-  constructor(parent: HTMLElement) {
-    this.staminaWrap.append(this.staminaFill);
-    this.root.append(el('div', 'crosshair'), this.staminaWrap, this.location, this.hint);
-    parent.append(this.root);
-    this.setVisible(false);
-  }
-
-  setVisible(visible: boolean): void {
-    this.root.hidden = !visible;
-  }
-
-  setStamina(stamina: number, exhausted: boolean): void {
-    const rounded = Math.round(stamina);
-    if (rounded === this.lastStamina && exhausted === this.lastExhausted) return;
-    this.lastStamina = rounded;
-    this.lastExhausted = exhausted;
-    this.staminaFill.style.width = `${(rounded / MOVEMENT.staminaMax) * 100}%`;
-    // Hidden when full, so the screen stays clean while walking.
-    this.staminaWrap.classList.toggle('full', rounded >= MOVEMENT.staminaMax);
-    this.staminaWrap.classList.toggle('exhausted', exhausted);
-  }
-
-  setLocation(text: string): void {
-    if (text === this.lastLocation) return;
-    this.lastLocation = text;
-    this.location.textContent = text;
-    // Restart the fade-in animation on every change.
-    this.location.classList.remove('changed');
-    void this.location.offsetWidth;
-    this.location.classList.add('changed');
-  }
+  return {
+    playButton,
+    setConnection(status, detail, players, pingMs) {
+      pill.className = `pill pill-${status}`;
+      if (status === 'online') {
+        const ping = pingMs === null ? '' : ` · ${pingMs.toFixed(0)} ms`;
+        pill.textContent = `● online · ${players} ${players === 1 ? 'player' : 'players'}${ping}`;
+      } else {
+        pill.textContent = `● ${detail}`;
+      }
+    },
+    setStamina(fraction) {
+      staminaFill.style.width = `${Math.round(fraction * 100)}%`;
+      // Only show the bar when it isn't full: less clutter on screen.
+      staminaWrap.classList.toggle('hidden', fraction >= 0.999);
+      staminaWrap.classList.toggle('low', fraction < 0.2);
+    },
+    setLocation(floor, store) {
+      const floorName = floor === 0 ? 'Ground floor' : `Floor ${floor}`;
+      floorLabel.textContent = store ? `${floorName} · ${store}` : floorName;
+      floorLabel.classList.toggle('in-store', store !== null);
+    },
+    showPlayPrompt(visible) {
+      prompt.hidden = !visible;
+    },
+    setPromptMessage(message) {
+      promptMessage.textContent = message;
+    },
+    setTimer(msLeft) {
+      if (msLeft === null) {
+        timer.hidden = true;
+        return;
+      }
+      timer.hidden = false;
+      const total = Math.max(0, Math.ceil(msLeft / 1000));
+      const text = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+      if (text !== lastTimerText) {
+        timer.textContent = text;
+        timer.classList.toggle('urgent', total <= 60);
+        lastTimerText = text;
+      }
+    },
+    setInGame(inGame) {
+      hudRoot.classList.toggle('in-lobby', !inGame);
+    },
+    toast(message) {
+      const item = document.createElement('div');
+      item.className = 'toast';
+      item.textContent = message;
+      toasts.append(item);
+      setTimeout(() => item.remove(), 4000);
+    },
+  };
 }

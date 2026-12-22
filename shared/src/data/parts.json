@@ -1,0 +1,1137 @@
+[
+  {
+    "id": "cpu",
+    "name": "CPU",
+    "category": "compute",
+    "tags": ["compute"],
+    "weight": 0.1,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 30,
+      "heat": 25,
+      "efficiency": 40,
+      "conductivity": 20
+    },
+    "model": {
+      "shape": "chip",
+      "color": "#3a3f4a",
+      "accent": "#d9b44a"
+    },
+    "flavor": "Still warm. Someone was running a benchmark when the lights went out."
+  },
+  {
+    "id": "gpu",
+    "name": "GPU",
+    "category": "compute",
+    "tags": ["compute", "thermal"],
+    "weight": 1.2,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 45,
+      "heat": 35,
+      "efficiency": 30,
+      "capacity": 10
+    },
+    "model": {
+      "shape": "gpu",
+      "color": "#2b2f38",
+      "accent": "#3fa9ff"
+    },
+    "flavor": "Three fans, zero patience."
+  },
+  {
+    "id": "ram_stick",
+    "name": "RAM Stick",
+    "category": "compute",
+    "tags": ["compute"],
+    "weight": 0.05,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 10,
+      "efficiency": 30,
+      "capacity": 25
+    },
+    "model": {
+      "shape": "stick",
+      "color": "#1f7a3a",
+      "accent": "#d9b44a"
+    },
+    "flavor": "Remembers everything except where you left your keys."
+  },
+  {
+    "id": "motherboard",
+    "name": "Motherboard",
+    "category": "compute",
+    "tags": ["compute", "structural"],
+    "weight": 0.9,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 15,
+      "efficiency": 25,
+      "capacity": 20,
+      "conductivity": 30
+    },
+    "model": {
+      "shape": "board",
+      "color": "#1d5e3a",
+      "accent": "#c0c6cc"
+    },
+    "flavor": "Every other part wants to live here."
+  },
+  {
+    "id": "ssd",
+    "name": "SSD",
+    "category": "compute",
+    "tags": ["compute"],
+    "weight": 0.06,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 35,
+      "capacity": 40
+    },
+    "model": {
+      "shape": "drive",
+      "color": "#202228",
+      "accent": "#a855f7",
+      "size": 0.8
+    },
+    "flavor": "Fast, silent and smug about it."
+  },
+  {
+    "id": "hdd",
+    "name": "Hard Drive",
+    "category": "compute",
+    "tags": ["compute", "magnetic"],
+    "weight": 0.6,
+    "tierMin": 1,
+    "tierMax": 4,
+    "stats": {
+      "heat": 8,
+      "efficiency": 15,
+      "capacity": 60
+    },
+    "model": {
+      "shape": "drive",
+      "color": "#8a8f98",
+      "accent": "#33363c"
+    },
+    "flavor": "Clicks like it is counting down to something."
+  },
+  {
+    "id": "microcontroller",
+    "name": "Microcontroller",
+    "category": "compute",
+    "tags": ["compute", "signal"],
+    "weight": 0.03,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 8,
+      "efficiency": 50,
+      "conductivity": 15
+    },
+    "model": {
+      "shape": "board",
+      "color": "#1f5fbf",
+      "accent": "#e6e6e6",
+      "size": 0.55
+    },
+    "flavor": "Tiny brain, big ideas."
+  },
+  {
+    "id": "fpga_board",
+    "name": "FPGA Board",
+    "category": "compute",
+    "tags": ["compute", "signal"],
+    "weight": 0.2,
+    "tierMin": 2,
+    "tierMax": 5,
+    "stats": {
+      "power": 25,
+      "efficiency": 45,
+      "capacity": 15,
+      "conductivity": 20
+    },
+    "model": {
+      "shape": "board",
+      "color": "#5b1fbf",
+      "accent": "#ffd23f",
+      "size": 0.75
+    },
+    "flavor": "Reprograms itself when nobody is looking."
+  },
+  {
+    "id": "quantum_chip",
+    "name": "Quantum Chip",
+    "category": "compute",
+    "tags": ["compute", "signal"],
+    "weight": 0.08,
+    "tierMin": 5,
+    "tierMax": 5,
+    "stats": {
+      "power": 90,
+      "efficiency": 80,
+      "capacity": 40,
+      "conductivity": 60
+    },
+    "model": {
+      "shape": "chip",
+      "color": "#120a2e",
+      "accent": "#ffd23f",
+      "size": 1.2
+    },
+    "flavor": "It is both installed and not installed until you look."
+  },
+  {
+    "id": "psu",
+    "name": "Power Supply",
+    "category": "power",
+    "tags": ["power"],
+    "weight": 1.8,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 50,
+      "heat": 15,
+      "efficiency": 40,
+      "capacity": 10
+    },
+    "model": {
+      "shape": "box",
+      "color": "#2a2a2e",
+      "accent": "#f5c542"
+    },
+    "flavor": "Rated for more watts than the mall uses on a busy Saturday."
+  },
+  {
+    "id": "battery_cell",
+    "name": "Battery Cell",
+    "category": "power",
+    "tags": ["power"],
+    "weight": 0.05,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 10,
+      "capacity": 30
+    },
+    "model": {
+      "shape": "cell",
+      "color": "#2f9bff",
+      "accent": "#e6e6e6"
+    },
+    "flavor": "A classic cylinder of stored lightning."
+  },
+  {
+    "id": "power_bank",
+    "name": "Power Bank",
+    "category": "power",
+    "tags": ["power"],
+    "weight": 0.3,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 30,
+      "capacity": 55
+    },
+    "model": {
+      "shape": "box",
+      "color": "#eef1f5",
+      "accent": "#3fffe0",
+      "size": 0.55
+    },
+    "flavor": "Charges your phone twice and your ego once."
+  },
+  {
+    "id": "capacitor",
+    "name": "Capacitor",
+    "category": "power",
+    "tags": ["power", "signal"],
+    "weight": 0.02,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 20,
+      "capacity": 10,
+      "conductivity": 25
+    },
+    "model": {
+      "shape": "capacitor",
+      "color": "#2b5cd6",
+      "accent": "#c0c6cc"
+    },
+    "flavor": "Holds a charge for exactly as long as it wants to."
+  },
+  {
+    "id": "supercapacitor",
+    "name": "Supercapacitor",
+    "category": "power",
+    "tags": ["power"],
+    "weight": 0.4,
+    "tierMin": 2,
+    "tierMax": 5,
+    "stats": {
+      "power": 45,
+      "capacity": 35,
+      "conductivity": 20
+    },
+    "model": {
+      "shape": "capacitor",
+      "color": "#16181d",
+      "accent": "#3fff8b",
+      "size": 1.8
+    },
+    "flavor": "Discharges faster than you can say \"oops\"."
+  },
+  {
+    "id": "transformer",
+    "name": "Transformer",
+    "category": "power",
+    "tags": ["power", "magnetic"],
+    "weight": 2.5,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 40,
+      "heat": 10,
+      "efficiency": 30,
+      "conductivity": 30
+    },
+    "model": {
+      "shape": "transformer",
+      "color": "#5a5f66",
+      "accent": "#b87333"
+    },
+    "flavor": "Steps the voltage up. Steps your heart rate up too."
+  },
+  {
+    "id": "deep_cycle_battery",
+    "name": "Deep-Cycle Battery",
+    "category": "power",
+    "tags": ["power", "solar"],
+    "weight": 6,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 20,
+      "capacity": 80
+    },
+    "model": {
+      "shape": "box",
+      "color": "#1f2a36",
+      "accent": "#4fd66f",
+      "size": 1.25
+    },
+    "flavor": "Heavy enough to anchor a boat. Stores enough to light one."
+  },
+  {
+    "id": "pv_cell",
+    "name": "PV Cell",
+    "category": "solar",
+    "tags": ["solar"],
+    "weight": 0.05,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 15,
+      "efficiency": 40
+    },
+    "model": {
+      "shape": "sheet",
+      "color": "#1b2f6b",
+      "accent": "#c0d8ff",
+      "size": 0.5
+    },
+    "flavor": "A single square of captured sunlight."
+  },
+  {
+    "id": "pv_panel",
+    "name": "PV Panel",
+    "category": "solar",
+    "tags": ["solar", "structural"],
+    "weight": 4,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 50,
+      "efficiency": 35,
+      "capacity": 5
+    },
+    "model": {
+      "shape": "panel",
+      "color": "#1b2f6b",
+      "accent": "#c0d8ff"
+    },
+    "flavor": "Works best under the skylight. Sulks in the basement."
+  },
+  {
+    "id": "inverter",
+    "name": "Inverter",
+    "category": "solar",
+    "tags": ["solar", "power"],
+    "weight": 2,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 30,
+      "heat": 10,
+      "efficiency": 45
+    },
+    "model": {
+      "shape": "box",
+      "color": "#f2f2f2",
+      "accent": "#ffd23f",
+      "size": 0.85
+    },
+    "flavor": "Turns DC into AC and silence into a faint hum."
+  },
+  {
+    "id": "charge_controller",
+    "name": "Charge Controller",
+    "category": "solar",
+    "tags": ["solar", "signal"],
+    "weight": 0.4,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 55,
+      "capacity": 10,
+      "conductivity": 20
+    },
+    "model": {
+      "shape": "box",
+      "color": "#2a6b3a",
+      "accent": "#ffd23f",
+      "size": 0.45
+    },
+    "flavor": "Keeps batteries from eating too much sunshine."
+  },
+  {
+    "id": "mppt_module",
+    "name": "MPPT Module",
+    "category": "solar",
+    "tags": ["solar", "compute"],
+    "weight": 0.3,
+    "tierMin": 2,
+    "tierMax": 5,
+    "stats": {
+      "power": 15,
+      "efficiency": 70
+    },
+    "model": {
+      "shape": "board",
+      "color": "#2a6b3a",
+      "accent": "#ffd23f",
+      "size": 0.6
+    },
+    "flavor": "Hunts for the perfect voltage like a cat hunts a laser dot."
+  },
+  {
+    "id": "solar_film",
+    "name": "Thin-Film Solar Sheet",
+    "category": "solar",
+    "tags": ["solar", "structural"],
+    "weight": 0.5,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 25,
+      "efficiency": 30
+    },
+    "model": {
+      "shape": "sheet",
+      "color": "#2b1f5b",
+      "accent": "#9fb4ff",
+      "size": 0.9
+    },
+    "flavor": "Bendy, glittery and surprisingly sharp at the edges."
+  },
+  {
+    "id": "cooling_fan",
+    "name": "Cooling Fan",
+    "category": "thermal",
+    "tags": ["thermal"],
+    "weight": 0.15,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "heat": -25,
+      "efficiency": 20
+    },
+    "model": {
+      "shape": "fan",
+      "color": "#1b1d22",
+      "accent": "#3fa9ff"
+    },
+    "flavor": "Spins up to jet-engine mode for no reason."
+  },
+  {
+    "id": "heatsink",
+    "name": "Heatsink",
+    "category": "thermal",
+    "tags": ["thermal", "structural"],
+    "weight": 0.5,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "heat": -35,
+      "conductivity": 30
+    },
+    "model": {
+      "shape": "heatsink",
+      "color": "#b9c0c8",
+      "accent": "#7d858e"
+    },
+    "flavor": "Fins for days."
+  },
+  {
+    "id": "thermal_paste",
+    "name": "Thermal Paste",
+    "category": "thermal",
+    "tags": ["thermal"],
+    "weight": 0.02,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "heat": -15,
+      "conductivity": 40
+    },
+    "model": {
+      "shape": "tube",
+      "color": "#e8e8e8",
+      "accent": "#7d858e"
+    },
+    "flavor": "One pea-sized dot. Not two. Not a smiley face."
+  },
+  {
+    "id": "liquid_cooler",
+    "name": "Liquid Cooler",
+    "category": "thermal",
+    "tags": ["thermal"],
+    "weight": 1.1,
+    "tierMin": 2,
+    "tierMax": 5,
+    "stats": {
+      "heat": -55,
+      "efficiency": 20
+    },
+    "model": {
+      "shape": "cooler",
+      "color": "#1b1d22",
+      "accent": "#3fffe0"
+    },
+    "flavor": "Glows blue and gurgles politely."
+  },
+  {
+    "id": "compressor",
+    "name": "Compressor",
+    "category": "thermal",
+    "tags": ["thermal", "power"],
+    "weight": 7,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 20,
+      "heat": -70,
+      "efficiency": 10
+    },
+    "model": {
+      "shape": "compressor",
+      "color": "#3c4148",
+      "accent": "#9aa3ad"
+    },
+    "flavor": "Pulled out of a fridge. The fridge did not survive."
+  },
+  {
+    "id": "peltier_plate",
+    "name": "Peltier Plate",
+    "category": "thermal",
+    "tags": ["thermal", "power"],
+    "weight": 0.05,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 10,
+      "heat": -30
+    },
+    "model": {
+      "shape": "chip",
+      "color": "#f2f2f2",
+      "accent": "#d64545"
+    },
+    "flavor": "Cold on one side, hot on the other, confusing on both."
+  },
+  {
+    "id": "heating_coil",
+    "name": "Heating Coil",
+    "category": "thermal",
+    "tags": ["thermal", "power"],
+    "weight": 0.4,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 30,
+      "heat": 40,
+      "conductivity": 15
+    },
+    "model": {
+      "shape": "coil",
+      "color": "#7d858e",
+      "accent": "#ff6a2b",
+      "size": 0.9
+    },
+    "flavor": "Glows orange when it is happy. It is always happy."
+  },
+  {
+    "id": "magnet",
+    "name": "Neodymium Magnet",
+    "category": "electromagnetic",
+    "tags": ["magnetic"],
+    "weight": 0.2,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 25,
+      "conductivity": 10
+    },
+    "model": {
+      "shape": "magnet",
+      "color": "#b9c0c8",
+      "accent": "#d64545"
+    },
+    "flavor": "Keep away from credit cards and old hard drives."
+  },
+  {
+    "id": "copper_coil",
+    "name": "Copper Wire Coil",
+    "category": "electromagnetic",
+    "tags": ["magnetic", "power"],
+    "weight": 0.6,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 15,
+      "conductivity": 55
+    },
+    "model": {
+      "shape": "coil",
+      "color": "#b87333",
+      "accent": "#5a3a1a"
+    },
+    "flavor": "Several hundred metres of shiny ambition."
+  },
+  {
+    "id": "electric_motor",
+    "name": "Electric Motor",
+    "category": "electromagnetic",
+    "tags": ["magnetic", "power"],
+    "weight": 2.2,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 45,
+      "heat": 15,
+      "efficiency": 30
+    },
+    "model": {
+      "shape": "motor",
+      "color": "#3c4148",
+      "accent": "#b87333"
+    },
+    "flavor": "Pulled out of a washing machine mid-spin."
+  },
+  {
+    "id": "servo_motor",
+    "name": "Servo Motor",
+    "category": "electromagnetic",
+    "tags": ["magnetic", "compute"],
+    "weight": 0.15,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 20,
+      "efficiency": 45
+    },
+    "model": {
+      "shape": "servo",
+      "color": "#1f5fbf",
+      "accent": "#e6e6e6"
+    },
+    "flavor": "Turns exactly 90 degrees. Every time. Unsettling."
+  },
+  {
+    "id": "solenoid",
+    "name": "Solenoid",
+    "category": "electromagnetic",
+    "tags": ["magnetic"],
+    "weight": 0.3,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 35,
+      "conductivity": 20
+    },
+    "model": {
+      "shape": "coil",
+      "color": "#5a5f66",
+      "accent": "#b87333",
+      "size": 0.7
+    },
+    "flavor": "Click. Clack. Click."
+  },
+  {
+    "id": "propeller",
+    "name": "Propeller",
+    "category": "structural",
+    "tags": ["structural"],
+    "weight": 0.05,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 10,
+      "efficiency": 30
+    },
+    "model": {
+      "shape": "propeller",
+      "color": "#1b1d22",
+      "accent": "#ff8c42"
+    },
+    "flavor": "Mind your fingers."
+  },
+  {
+    "id": "laser_diode",
+    "name": "Laser Diode",
+    "category": "optic",
+    "tags": ["optic"],
+    "weight": 0.01,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 40,
+      "heat": 10,
+      "efficiency": 30
+    },
+    "model": {
+      "shape": "laser",
+      "color": "#c0c6cc",
+      "accent": "#ff2b4f"
+    },
+    "flavor": "Do not look into it with your remaining eye."
+  },
+  {
+    "id": "led_strip",
+    "name": "LED Strip",
+    "category": "optic",
+    "tags": ["optic"],
+    "weight": 0.1,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 10,
+      "efficiency": 45
+    },
+    "model": {
+      "shape": "ledstrip",
+      "color": "#f2f2f2",
+      "accent": "#ff3fd8"
+    },
+    "flavor": "RGB makes everything faster. Everyone knows this."
+  },
+  {
+    "id": "lens",
+    "name": "Lens",
+    "category": "optic",
+    "tags": ["optic"],
+    "weight": 0.1,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 40,
+      "conductivity": 10
+    },
+    "model": {
+      "shape": "lens",
+      "color": "#bfe6ff",
+      "accent": "#5a5f66"
+    },
+    "flavor": "Focuses light, attention and occasionally sunbeams onto your sleeve."
+  },
+  {
+    "id": "camera_module",
+    "name": "Camera Module",
+    "category": "optic",
+    "tags": ["optic", "signal"],
+    "weight": 0.05,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 35,
+      "capacity": 15
+    },
+    "model": {
+      "shape": "camera",
+      "color": "#16181d",
+      "accent": "#3fa9ff"
+    },
+    "flavor": "48 megapixels of blurry selfies."
+  },
+  {
+    "id": "screen_panel",
+    "name": "Screen Panel",
+    "category": "optic",
+    "tags": ["optic", "structural"],
+    "weight": 0.4,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 30,
+      "capacity": 10
+    },
+    "model": {
+      "shape": "sheet",
+      "color": "#0c0e12",
+      "accent": "#3fa9ff",
+      "size": 0.8
+    },
+    "flavor": "Has a crack in the corner shaped like a lightning bolt."
+  },
+  {
+    "id": "antenna",
+    "name": "Antenna",
+    "category": "signal",
+    "tags": ["signal"],
+    "weight": 0.1,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 20,
+      "conductivity": 45
+    },
+    "model": {
+      "shape": "antenna",
+      "color": "#1b1d22",
+      "accent": "#e6e6e6"
+    },
+    "flavor": "Picks up three radio stations and one strange whisper."
+  },
+  {
+    "id": "wifi_board",
+    "name": "Wi-Fi Router Board",
+    "category": "signal",
+    "tags": ["signal", "compute"],
+    "weight": 0.3,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 30,
+      "capacity": 10,
+      "conductivity": 40
+    },
+    "model": {
+      "shape": "board",
+      "color": "#1b1d22",
+      "accent": "#3fffe0",
+      "size": 0.8
+    },
+    "flavor": "The password is on a sticker on the back. It says \"password\"."
+  },
+  {
+    "id": "sensor_array",
+    "name": "Sensor Array",
+    "category": "signal",
+    "tags": ["signal", "optic"],
+    "weight": 0.05,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 40,
+      "conductivity": 25
+    },
+    "model": {
+      "shape": "chip",
+      "color": "#2a6b3a",
+      "accent": "#3fffe0",
+      "size": 0.8
+    },
+    "flavor": "Detects motion, light, heat and bad decisions."
+  },
+  {
+    "id": "circuit_board",
+    "name": "Circuit Board",
+    "category": "signal",
+    "tags": ["signal", "compute"],
+    "weight": 0.2,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 25,
+      "conductivity": 35
+    },
+    "model": {
+      "shape": "board",
+      "color": "#1d5e3a",
+      "accent": "#d9b44a",
+      "size": 0.7
+    },
+    "flavor": "Somebody soldered this at 3 a.m. It shows."
+  },
+  {
+    "id": "game_controller",
+    "name": "Game Controller",
+    "category": "signal",
+    "tags": ["signal"],
+    "weight": 0.25,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 5,
+      "efficiency": 25,
+      "conductivity": 15
+    },
+    "model": {
+      "shape": "gamepad",
+      "color": "#2b2f38",
+      "accent": "#ff3fd8"
+    },
+    "flavor": "The left stick drifts slightly to the north-east."
+  },
+  {
+    "id": "resistor_pack",
+    "name": "Resistor Pack",
+    "category": "signal",
+    "tags": ["signal", "power"],
+    "weight": 0.01,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 30,
+      "conductivity": 15
+    },
+    "model": {
+      "shape": "capacitor",
+      "color": "#d9c79a",
+      "accent": "#d64545",
+      "size": 0.8
+    },
+    "flavor": "Colour-coded so you have to look it up every time."
+  },
+  {
+    "id": "soldering_iron",
+    "name": "Soldering Iron",
+    "category": "tool",
+    "tags": ["thermal", "structural"],
+    "weight": 0.3,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "heat": 20,
+      "conductivity": 30
+    },
+    "model": {
+      "shape": "iron",
+      "color": "#1b1d22",
+      "accent": "#ff8c42"
+    },
+    "flavor": "The tip is always hotter than you think."
+  },
+  {
+    "id": "speaker",
+    "name": "Speaker",
+    "category": "audio",
+    "tags": ["audio", "magnetic"],
+    "weight": 1.5,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 30,
+      "efficiency": 25
+    },
+    "model": {
+      "shape": "speaker",
+      "color": "#1b1d22",
+      "accent": "#9aa3ad"
+    },
+    "flavor": "Still playing the mall jingle at very low volume."
+  },
+  {
+    "id": "amplifier",
+    "name": "Amplifier",
+    "category": "audio",
+    "tags": ["audio", "power"],
+    "weight": 3,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 50,
+      "heat": 20,
+      "efficiency": 25
+    },
+    "model": {
+      "shape": "box",
+      "color": "#1b1d22",
+      "accent": "#ffd23f",
+      "size": 0.9
+    },
+    "flavor": "Goes up to eleven. The dial only shows ten."
+  },
+  {
+    "id": "subwoofer",
+    "name": "Subwoofer",
+    "category": "audio",
+    "tags": ["audio", "magnetic"],
+    "weight": 5,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "power": 60,
+      "capacity": 10
+    },
+    "model": {
+      "shape": "speaker",
+      "color": "#16181d",
+      "accent": "#ff3fd8",
+      "size": 1.5
+    },
+    "flavor": "You feel it in your teeth before you hear it."
+  },
+  {
+    "id": "case_panel",
+    "name": "PC Case Panel",
+    "category": "structural",
+    "tags": ["structural"],
+    "weight": 2,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "capacity": 30
+    },
+    "model": {
+      "shape": "sheet",
+      "color": "#2b2f38",
+      "accent": "#3fa9ff",
+      "size": 1.1
+    },
+    "flavor": "Side panel with a window, for showing off the inside."
+  },
+  {
+    "id": "aluminum_frame",
+    "name": "Aluminum Frame",
+    "category": "structural",
+    "tags": ["structural"],
+    "weight": 1.5,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "capacity": 25,
+      "conductivity": 20
+    },
+    "model": {
+      "shape": "frame",
+      "color": "#c0c6cc",
+      "accent": "#7d858e"
+    },
+    "flavor": "Light, strong and slightly bent from the fall."
+  },
+  {
+    "id": "tempered_glass",
+    "name": "Tempered Glass",
+    "category": "structural",
+    "tags": ["structural", "optic"],
+    "weight": 2.5,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 10,
+      "capacity": 20
+    },
+    "model": {
+      "shape": "sheet",
+      "color": "#bfe6ff",
+      "accent": "#e6f6ff",
+      "size": 1.05
+    },
+    "flavor": "Shatters into a million tiny cubes if you so much as glare at it."
+  },
+  {
+    "id": "carbon_sheet",
+    "name": "Carbon Fiber Sheet",
+    "category": "structural",
+    "tags": ["structural"],
+    "weight": 0.6,
+    "tierMin": 1,
+    "tierMax": 5,
+    "stats": {
+      "efficiency": 20,
+      "capacity": 35
+    },
+    "model": {
+      "shape": "sheet",
+      "color": "#1b1d22",
+      "accent": "#5a5f66",
+      "size": 0.95
+    },
+    "flavor": "Woven like fabric, hard like rock, priced like gold."
+  },
+  {
+    "id": "golden_cable",
+    "name": "Mysterious Golden Cable",
+    "category": "special",
+    "tags": ["signal", "power"],
+    "weight": 0.1,
+    "tierMin": 3,
+    "tierMax": 5,
+    "stats": {
+      "power": 20,
+      "conductivity": 80
+    },
+    "model": {
+      "shape": "cable",
+      "color": "#ffc93f",
+      "accent": "#fff1b8"
+    },
+    "flavor": "Nobody knows what it plugs into. It hums when you hold it."
+  },
+  {
+    "id": "cursed_usb",
+    "name": "Cursed USB Stick",
+    "category": "special",
+    "tags": ["compute", "signal"],
+    "weight": 0.02,
+    "tierMin": 1,
+    "tierMax": 4,
+    "stats": {
+      "power": 50,
+      "heat": 30,
+      "efficiency": 5,
+      "capacity": 40
+    },
+    "model": {
+      "shape": "usb",
+      "color": "#2a0f1a",
+      "accent": "#ff2b4f"
+    },
+    "flavor": "It was plugged in once. Nobody talks about that."
+  },
+  {
+    "id": "server_keycard",
+    "name": "Server Room Keycard",
+    "category": "special",
+    "tags": ["special"],
+    "weight": 0.01,
+    "tierMin": 4,
+    "tierMax": 4,
+    "stats": {},
+    "model": {
+      "shape": "keycard",
+      "color": "#e6e6e6",
+      "accent": "#ff2b4f"
+    },
+    "flavor": "Access level: Restricted. The photo on it has been scratched out.",
+    "lootable": false
+  }
+]

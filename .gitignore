@@ -1,22 +1,8 @@
-# Dependencies
 node_modules/
-
-# Build output
 dist/
-*.tsbuildinfo
-
-# Tooling caches
-.vite/
-coverage/
-.eslintcache
-
-# Logs and local env
 *.log
-npm-debug.log*
-.env
-.env.*
-
-# OS / editor noise
 .DS_Store
 Thumbs.db
-.idea/
+.env
+.env.*
+coverage/

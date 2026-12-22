@@ -1,129 +1,90 @@
 # Architecture
 
-This document explains how OVERCLOCK MALL is put together and why. It grows with every
-phase. Netcode details (prediction, interpolation, snapshots) get their own document,
-`docs/NETCODE.md`, in Phase 2.
+This document grows with every phase. Phase 0 sets up the skeleton every later feature hangs on.
 
-## 1. The big picture
-
-One laptop (the **host**) runs a Node.js server. Every player, the host included, plays in a
-browser that loads the game from that server. Nothing touches the internet during play.
+## The big picture
 
 ```mermaid
 flowchart LR
   subgraph HostLaptop["Host laptop"]
     direction TB
-    Server["Node.js game server<br/>(server/)<br/>Express + Socket.IO<br/>port 3000"]
-    Dist["client/dist<br/>(built HTML/JS/CSS)"]
-    BrowserH["Browser tab<br/>(host plays too)"]
-    Server -- serves files --> BrowserH
-    Dist -. read by .-> Server
+    Server["server/ (Node.js)\nExpress: serves the built client\nSocket.IO: game messages\nTHE source of truth"]
+    Shared1["shared/\ntypes, constants,\npure logic"]
+    Server --- Shared1
+    BrowserH["Browser tab\n(host plays too)"]
   end
 
-  subgraph Laptop2["Friend's laptop"]
-    Browser2["Browser tab"]
+  subgraph FriendLaptop["Friend's laptop (same Wi-Fi)"]
+    BrowserF["Browser tab\nclient/ (Three.js + HUD)"]
+    Shared2["shared/ (bundled in)"]
+    BrowserF --- Shared2
   end
 
-  subgraph Laptop3["Friend's laptop"]
-    Browser3["Browser tab"]
-  end
-
-  BrowserH <-- "WebSocket (Socket.IO)" --> Server
-  Browser2 <-- "Wi-Fi: http://192.168.x.x:3000" --> Server
-  Browser3 <-- "Wi-Fi: http://192.168.x.x:3000" --> Server
+  BrowserH -- "http://localhost:3000" --> Server
+  BrowserF -- "1. GET http://192.168.x.x:3000 (page + JS)" --> Server
+  BrowserF <-- "2. WebSocket /socket.io (inputs ↔ snapshots)" --> Server
 ```
 
-The same picture as ASCII, for terminals:
+ASCII version, if Mermaid doesn't render where you read this:
 
-```
-                 ┌──────────────────── Host laptop ────────────────────┐
-                 │                                                     │
- Friend laptop   │   ┌──────────────────────────┐    reads   ┌─────────┐ │
- ┌───────────┐   │   │  Node.js game server     │◄───────────│ client/ │ │
- │ Browser   │◄──┼──►│  Express  (HTTP files)   │            │  dist   │ │
- └───────────┘ Wi-Fi │  Socket.IO (WebSocket)   │            └─────────┘ │
-                 │   │  port 3000               │                        │
- Friend laptop   │   └──────────▲───────────────┘                        │
- ┌───────────┐   │              │ localhost                              │
- │ Browser   │◄──┼──►           ▼                                        │
- └───────────┘   │        ┌───────────┐                                  │
-                 │        │ Browser   │ (the host plays too)             │
-                 │        └───────────┘                                  │
-                 └─────────────────────────────────────────────────────┘
+```text
+ Friend's laptop                        Host laptop
+┌───────────────────────┐   Wi-Fi     ┌───────────────────────────────┐
+│ Browser               │  ───────▶   │ server/ (Node.js, port 3000)  │
+│  client/  Three.js    │  HTTP: page │  Express  → client/dist files │
+│  HUD (HTML/CSS)       │  ◀───────▶  │  Socket.IO → game messages    │
+│  shared/ (bundled in) │  WebSocket  │  shared/ (bundled in)         │
+└───────────────────────┘             └───────────────────────────────┘
 ```
 
-## 2. The three packages (npm workspaces)
+## Why three packages?
 
-The repository is a **monorepo**: three packages in one git repo, managed by npm workspaces.
-`npm install` at the root installs everything, and npm links the packages to each other.
+| Package  | Runs in              | May use                         | Must NOT use                          |
+| -------- | -------------------- | ------------------------------- | ------------------------------------- |
+| `shared` | browser **and** Node | plain TypeScript only           | `window`, `document`, `fs`, `process` |
+| `server` | Node                 | Node APIs, Express, Socket.IO   | DOM, Three.js                         |
+| `client` | browser              | DOM, Three.js, Socket.IO client | Node APIs                             |
 
-```mermaid
-flowchart TB
-  Shared["@overclock/shared<br/>types · constants · data · pure logic<br/>(no DOM, no Node APIs)"]
-  Client["@overclock/client<br/>Three.js · HUD · Socket.IO client<br/>(browser)"]
-  ServerPkg["@overclock/server<br/>Express · Socket.IO server · game loop<br/>(Node.js)"]
-  Client -- imports --> Shared
-  ServerPkg -- imports --> Shared
+The rule is enforced by each package's `tsconfig.json` (`lib` and `types`): the shared package has
+neither DOM nor Node types, so `document.body` in shared code is a compile error.
+
+The reason `shared` exists at all: from Phase 1 on, the **same movement and collision code** runs on
+the client (to predict your own movement instantly) and on the server (to decide what really
+happened). If the two sides had separate copies, they'd drift apart and you'd see rubber-banding.
+Later, fusion, damage and inventory rules live there too.
+
+## How the packages are wired (npm workspaces)
+
+The root `package.json` lists `shared`, `server` and `client` as **workspaces**. `npm install`
+then links `@overclock/shared` into `node_modules` as a shortcut to the `shared/` folder, so
+`import { createRng } from '@overclock/shared'` works in both client and server and always uses the
+current source (no publishing, no copying).
+
+`shared` has no build step: its `package.json` points straight at `src/index.ts`.
+
+- The **client** is built by **Vite**, which compiles TypeScript (including shared) for the browser.
+- The **server** runs with **tsx** in dev (TypeScript directly, restart on save) and is bundled by
+  **esbuild** for production (`server/build.mjs`), which inlines shared and keeps real npm packages
+  external.
+- **tsc** only type-checks (`noEmit`). That split is common today: tsc is the strict checker,
+  esbuild/Vite are the fast compilers.
+
+## Dev mode vs host mode
+
+```text
+npm run dev                                   npm run host
+─────────────────────────────────            ─────────────────────────────────
+Browser → Vite :5173 (hot reload)            Browser → server :3000
+            │ /socket.io (proxy)                         ├ static files (client/dist)
+            ▼                                            └ /socket.io
+          server :3000 (tsx watch)
 ```
 
-| Package   | Runs in | Responsibility                                                                                                              |
-| --------- | ------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `shared/` | both    | The network protocol (message types), constants, the seeded RNG, game data (later: parts, fusion tables) and **pure** logic |
-| `server/` | Node.js | The **source of truth**: validates every message, owns all game state, rolls all randomness                                 |
-| `client/` | Browser | Rendering, input, UI. Sends requests and renders what the server says                                                       |
+In both modes the browser connects to `/socket.io` on the **same origin** the page came from. That
+is why `client/src/net/connection.ts` calls `io()` with no URL, and why the server needs no CORS
+settings (see SECURITY.md).
 
-**Why a shared package?** Some logic must be identical on both sides. In Phase 2 the client
-runs the movement code to predict your own movement instantly, and the server runs the
-_same_ code to decide where you really are. If the two copies differed by one line, you
-would rubber-band constantly. With one copy in `shared/`, they can't drift.
-
-**Why is `shared/` so strict?** Its tsconfig gives it neither DOM nor Node types, so writing
-`window` or `process` in shared code is a compile error. That guarantees it runs in both
-places.
-
-**How is `shared/` consumed?** As TypeScript source, with no build step of its own:
-
-- the client: Vite compiles it along with the client code
-- the server in dev: `tsx` runs TypeScript directly
-- the server in production: `esbuild` (see `server/build.mjs`) bundles server + shared into
-  one file, `server/dist/index.js`. A bundle is needed because Node can't import `.ts`
-  files from `node_modules`, which is where npm links workspaces.
-
-## 3. Dev mode vs host mode
-
-```mermaid
-flowchart LR
-  subgraph Dev["npm run dev"]
-    direction LR
-    B1["Browser<br/>:5173"] -- page + hot reload --> Vite["Vite dev server<br/>:5173"]
-    Vite -- "proxy /socket.io" --> S1["Game server<br/>tsx watch :3000"]
-  end
-  subgraph Host["npm run host"]
-    direction LR
-    B2["Browser<br/>:3000"] -- "page + Socket.IO" --> S2["Game server<br/>node dist/index.js :3000"]
-  end
-```
-
-- **Dev** (`npm run dev`): two processes run side by side (via `concurrently`). Vite serves
-  the page with hot reload, so a saved file shows up in the browser instantly. `tsx watch`
-  restarts the server whenever server or shared code changes. Vite **proxies**
-  `/socket.io` to port 3000, so the browser sees a single origin and the client always
-  connects with a plain `io()`.
-- **Host** (`npm run host`): builds everything, then one Node process serves both the files
-  and Socket.IO on port 3000. That's what you run for a real LAN party: it's faster, has
-  no hot-reload machinery, and needs only one firewall port.
-
-## 4. Server authority (the most important rule)
-
-> The server is the source of truth. Clients send **requests**, never **results**.
-
-The client never says "I picked up the GPU" or "I hit Ali for 50". It says "I'd like to pick
-up item #12" or "I pressed fire while aiming here". The server checks whether that's possible
-(distance, cooldown, ammo, line of sight...) and then tells everyone what happened.
-
-Phase 0 demonstrated this with a demo "loot cube": clients could only send `cubeTap` (a
-request with no data) and the server rolled the rarity. Phase 1 removed the demo
-(protocol version 2). The connection flow today:
+## Message flow in Phase 0
 
 ```mermaid
 sequenceDiagram
@@ -131,219 +92,254 @@ sequenceDiagram
   participant S as Server
   participant B as Browser B
   A->>S: connect (WebSocket)
-  A->>S: hello {protocolVersion, deviceLabel}
-  Note over S: validate (zod) · version check · server-full check · sanitize label
-  S-->>A: welcome {yourId, protocolVersion, serverStartedAt}
-  S-->>A: presence {devices: [A]}
-  B->>S: connect + hello
-  S-->>B: welcome
-  S-->>A: presence {devices: [A, B]}
-  S-->>B: presence {devices: [A, B]}
+  A->>S: hello {protocolVersion, name}
+  S-->>A: ack {ok, welcome: yourId, color, players}
+  S->>A: presence [A]
+  B->>S: hello
+  S-->>B: ack {welcome}
+  S->>A: presence [A, B]
+  S->>B: presence [A, B]
+  A->>S: pulse
+  S->>A: pulse {from A, color}
+  S->>B: pulse {from A, color}
   loop every 2 s
-    A->>S: pingCheck(clientTime, ack)
-    S-->>A: ack(serverTime)
+    A->>S: ping
+    S-->>A: ack serverTime (A measures round trip)
   end
 ```
 
-In Phase 2 the client starts sending movement **input** (keys + view angle, never
-positions) and the server answers with **snapshots** of where everyone really is.
+All message types are declared once in `shared/src/types/messages.ts` and passed to Socket.IO as
+generics, so both sides are type-checked against the same contract.
 
-## 5. Randomness
+## Phase 1: the mall, movement and rendering
 
-- `shared/src/rng.ts` provides **mulberry32**, a seeded PRNG: the same seed always gives the
-  same sequence.
-- **Pure functions take the RNG as a parameter** (`rollRarity(rng)`, later `fuse(parts, rng)`).
-  Tests pass a fixed seed and assert exact results.
-- **The server picks seeds from `crypto.randomBytes`**, so players can't predict them.
-- The mall layout (Phase 1) does the opposite on purpose: one seed goes to every client and
-  each builds the identical mall from it, so megabytes of geometry never cross the network.
-  (In Phase 1 the seed comes from the URL, `?seed=`; from Phase 2 the server picks it.)
-- **Separate streams for separate jobs.** The layout uses `mulberry32(seed)`; purely visual
-  decoration (which products sit on which shelf, which lights flicker) uses
-  `mulberry32(seed ^ constant)`. Adding a decoration can then never shift the layout's
-  random sequence and move a wall.
+### Data flow
 
-## 6. The mall generator (Phase 1)
-
-`generateMall(seed)` in `shared/src/mallgen/` is a pure function that returns plain data, a
-`MallLayout`. The client draws it; in Phase 2 the server will load the same data for
-collisions. Neither side ever sends geometry over the network.
-
-```
- Top view of one floor (X →, Z ↓), 140 m × 54 m. Floor 1 is the same with the atrium cut out.
-
- z=-27 ┌────────┬──────┬────────┬──────┬─────┬────────┬──────┬────────┐
-       │ store  │store │ store  │ shut │store│ store  │store │ store  │  south row
- z=-9  ├──door──┴─door─┴──door──┴──────┴door─┴──door──┴─door─┴──door──┤  (glass + doors)
-       │ EXIT  kiosk  planter  bench  ┌─────atrium─────┐  bench  kiosk  EXIT
-       │                              │ ⇗⇗  fountain ⇖⇖│              │  corridor
-       │                              └─escalators─────┘              │
- z=+9  ├──door──┬─door─┬──────┬──door─┬─door─┬──door──┬──────┬──door──┤
-       │ store  │store │ shut │ store │store │ store  │ shut │ store  │  north row
- z=+27 └────────┴──────┴──────┴───────┴──────┴────────┴──────┴────────┘
-      x=-70                           x=0                             x=+70
+```text
+ seed ("overclock")
+     │
+     ▼
+ shared/mallgen/generateMall(seed) ──► MallLayout (plain data: boxes, ramps, stores, signs, spawns)
+     │                                     │
+     │                                     ├──► shared/physics CollisionWorld  ──► stepMovement() (client now, server in Phase 2)
+     │                                     │
+     │                                     └──► client/render/mallBuilder      ──► Three.js meshes
 ```
 
-Steps, all consuming one seeded RNG in a fixed order:
+The layout is **plain data**. The same layout feeds collision (needed by client and server) and
+rendering (client only). The server will never import Three.js.
 
-1. **Shell:** floor slabs (the atrium is cut out of every slab above the ground floor with
-   `subtractRects`), exterior walls, roof and skylight.
-2. **Store rows:** each row is cut into stores of random width (12–20 m). Each store gets a
-   zone (weighted, never the same as its neighbor), a unique fictional brand name, and a
-   20% chance to be closed (roll-down shutter). Open stores get a doorway, glass, a sign
-   and fixtures in the zone's style (shelves, display tables, appliances, workbenches,
-   arcade cabinets).
-3. **Atrium:** glass railings around the void on floor 1, and two pairs of 30° escalators
-   that stand inside the void and arrive at its edges.
-4. **Props, lights, exits, spawn points.**
+### Why the same seed gives the same mall everywhere
 
-The output has two halves: **collision** (`colliders`: ~770 boxes, `ramps`: 4 escalator
-slopes) for movement, and **visuals** (pieces, stores, fixtures, props, lights) for the
-renderer.
+- Every random choice comes from the seeded RNG (`shared/src/rng.ts`) in a fixed order.
+- The generator uses only `+ - * /`, `Math.floor/min/max/round`. It avoids `Math.sin`, `Math.tan`,
+  `Math.atan2`: the JavaScript standard lets browsers return slightly different last digits for
+  those, so Chrome and Firefox could build malls that differ by a hair. (Movement does use sin/cos
+  of the look direction; Phase 2's server reconciliation absorbs such tiny differences.)
+- A test (`generateMall.test.ts`) checks that generating twice gives a deep-equal result.
 
-Tests (`generateMall.test.ts`) check invariants on several seeds: the same seed gives the
-same mall, every store name is unique, rows fill wall to wall, fixtures stay inside their
-store, every spawn point is free with ground below it, a simulated player can **walk into
-every open store**, **ride every escalator up and walk it down**, can't walk off the gallery
-into the void, and stays inside the outer walls.
+### Collision: cylinder vs boxes, plus ramps
 
-## 7. Movement and collision (Phase 1, shared)
+| Piece                       | File                                   | Notes                                                                                                               |
+| --------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Boxes (AABB) and rectangles | `shared/src/physics/geometry.ts`       | Includes `subtractRects` (floors with an atrium hole).                                                              |
+| Broadphase grid             | `shared/src/physics/collisionWorld.ts` | 8 m cells, each listing the boxes that touch it. A query looks at ~10 boxes instead of ~700.                        |
+| Movement step               | `shared/src/logic/movement.ts`         | Fixed 60 Hz step. Horizontal pass (push out of walls, slide), then vertical pass (land on floors/ramps, bump head). |
 
-`stepMovement(state, input, dt, world)` in `shared/src/logic/movement.ts` is a **pure
-function**: same arguments, same result, no clock, no randomness. That's what makes the
-Phase 2 netcode possible: the client predicts with it and the server confirms with it.
+The player is an upright **cylinder** (circle on the floor plan + height). The spec said capsule;
+in a world made only of boxes, a cylinder gives the same feel (smooth wall sliding, round corners)
+with simpler math. Low obstacles up to `STEP_HEIGHT` (0.4 m) are stepped onto; anything taller
+blocks you. Escalators are **ramps**: a walkable slope with invisible side panels, so you can't
+walk under them.
 
-- **Player shape:** an axis-aligned box (0.6 × 1.75 m, 1.2 m crouched), not a capsule.
-  The mall is made of axis-aligned boxes, and box-vs-box tests are exact and cheap.
-- **Collision:** the move is applied one axis at a time (Y, then X, then Z), and each axis
-  is **clipped** to stop exactly at the first box in the way. Clipping (instead of "move,
-  then check") means even a very fast player can't tunnel through a thin wall, and moving
-  axes separately is what makes you slide along walls.
-- **Step-up:** blocked while walking? Try again lifted by 0.45 m and drop back down. If that
-  gets further, it was a low ledge (curb, escalator plate).
-- **Ramps:** escalators are sloped surfaces, not boxes. While on the ground the player snaps
-  to the ramp's height under them (up or down), so walking down doesn't bounce.
-- **Frame-rate independence:** a frame is split into substeps of at most 1/60 s, and
-  velocity approaches its target exponentially (`v = target + (v − target)·e^(−k·dt)`),
-  which is exact for any step length. Tests check that 30 FPS and 144 FPS end within 5 cm.
-- **Spatial grid:** `CollisionWorld` files every box into 4 × 4 m cells, so each step only
-  tests the handful of boxes near the player, not all 770.
+### Fixed timestep with interpolation
 
-## 8. Rendering (Phase 1, client)
-
-```mermaid
-flowchart LR
-  L["MallLayout<br/>(plain data)"] --> S["buildStructure<br/>floors · walls · storefronts<br/>lights · signs"]
-  L --> F["buildFixtures<br/>shelves · tables · products"]
-  L --> A["buildAtrium<br/>escalators · props · sky"]
-  S & F & A --> MB["MeshBuilder buckets<br/>(material, floor, chunk)"]
-  F --> I["Instanced products<br/>& screens"]
-  S & A --> T["Textured planes<br/>(signs, boards)"]
-  MB & I & T --> Scene["Three.js scene<br/>~100 draw calls"]
+```text
+real time  ──┬──────┬──────┬──────┬──────┬──  (frames: 30-144 per second, uneven)
+sim steps  ─┬─┬─┬─┬─┬─┬─┬─┬─┬─┬─┬─┬─┬─┬─┬──  (always exactly 60 per second)
+                       ▲
+         draw at prev + (current - prev) × alpha
 ```
 
-- **Batching.** Draw calls, not triangles, are what slows laptop GPUs first. Every static box
-  is written as triangles into a bucket keyed by (material, floor, 35 m chunk) and each
-  bucket becomes one mesh. Colors are vertex colors, so one material serves hundreds of
-  objects. Result: about 100 draw calls and 120k triangles for the whole mall.
-- **Instancing.** Thousands of shelf products are one box geometry drawn many times in one
-  call, each copy with its own position, size and color.
-- **Faked lighting.** Only two real lights (hemisphere + a "moonlight" directional). The
-  ceiling panels are unlit bright boxes, and soft additive glow decals on the floor fake the
-  light pools under them and the colored spill of neon signs. No shadow maps.
-- **Fog** fades the far end of the 140 m corridors into the night color. Additive glows get
-  a small shader patch so they fade to nothing instead of to the fog color.
-- **Floor culling.** Each floor is its own group; floors more than one level away from the
-  player are hidden (matters from Phase 8, when the mall gets 4 floors).
-- **Procedural textures.** Floor tiles, ceiling tiles, shutters, neon signs, the night sky
-  and the directory board are drawn on `<canvas>` at startup. No image files, nothing to
-  download.
+The simulation always advances in 1/60 s steps, so the result doesn't depend on the frame rate
+(and Phase 2 can replay the exact same steps on the server). The camera is drawn between the last
+two steps, so motion stays smooth on any monitor.
 
-Frame loop (`client/src/game/Game.ts`), once per screen refresh:
+### Rendering budget
 
-```
-read mouse + keys → stepMovement (shared) → camera (eye height, head bob, sprint FOV)
-→ hide far floors → flicker lights → render → HUD (stamina, location) → F3 overlay (4×/s)
-```
+| Technique                                                                     | Where                              | Effect                                                    |
+| ----------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------- |
+| Static batching: all boxes of one material and floor merged into one geometry | `client/src/render/boxGeometry.ts` | ~1,400 boxes → ~25 draw calls                             |
+| World-space UVs                                                               | same                               | A 140 m floor and a 2 m bench show tiles at the same size |
+| Sign atlas: all neon signs drawn into one canvas texture                      | `client/src/render/textures.ts`    | 36 signs → 1 draw call                                    |
+| Escalators merged with `mergeGeometries`                                      | `client/src/render/mallBuilder.ts` | 4 escalators → 4 draw calls                               |
+| Self-lit materials for lamps and neon (`MeshBasicMaterial`)                   | `client/src/render/materials.ts`   | Lots of "lights" at zero lighting cost                    |
+| Few real lights, no shadows                                                   | `client/src/render/sceneSetup.ts`  | Shadows come back as an option in Phase 9                 |
+| Fog + camera far plane at 120 m                                               | same                               | Far geometry fades out and isn't drawn                    |
+| Meshes grouped per floor                                                      | `mallBuilder.ts`                   | Ready for floor culling when Phase 8 adds 5 levels        |
 
-## 9. Tick model (from Phase 2)
+Press **F3** in the game to see draw calls and triangles live (about 30 calls, 16k triangles).
 
-| Loop                      | Rate  | Where                   |
-| ------------------------- | ----- | ----------------------- |
-| Server simulation         | 30 Hz | `server/src/Game.ts`    |
-| Server → client snapshots | 20 Hz | per client, nearby only |
-| Client → server input     | 30 Hz | batched from frames     |
-| Client rendering          | 60 Hz | `requestAnimationFrame` |
+## Phase 2: multiplayer
 
-These numbers already live in `shared/src/constants.ts`. Until Phase 2 the client runs its
-own movement every rendered frame; the server has no game loop yet.
-
-## 10. Folder map (Phase 1)
-
-```
-overclock-mall/
-├── package.json            workspaces + top-level scripts (dev, build, host, test, lint)
-├── tsconfig.base.json      strict compiler settings every package extends
-├── tsconfig.json           type-checks the tooling configs (vitest/vite)
-├── eslint.config.js        lint rules (type-aware, bans innerHTML)
-├── vitest.config.ts        one test run for all packages
-├── shared/src/
-│   ├── constants.ts        ports, limits, tick rates, protocol version
-│   ├── rng.ts              seeded RNG + helpers (pick, weightedPick, ...)
-│   ├── rarity.ts           the 5 rarity tiers + rollRarity()
-│   ├── text.ts             sanitizeDisplayText() for names/chat/labels
-│   ├── types/messages.ts   every Socket.IO event and payload type
-│   ├── logic/
-│   │   ├── collision.ts    Box, Ramp, CollisionWorld (spatial grid)
-│   │   └── movement.ts     stepMovement(): walk, sprint, jump, crouch, steps, ramps
-│   └── mallgen/
-│       ├── config.ts       mall dimensions (floors, corridor, atrium, escalators)
-│       ├── zones.ts        the 8 store zones, colors, fictional brands
-│       ├── rects.ts        2D rectangles + subtractRects (cut the atrium out of slabs)
-│       ├── generateMall.ts the seeded generator
-│       ├── types.ts        MallLayout and its parts
-│       └── query.ts        storeAt(): which store is this point in?
-├── server/
-│   ├── build.mjs           esbuild production bundle
-│   └── src/
-│       ├── index.ts        CLI entry: reads PORT, starts server, prints banner
-│       ├── app.ts          Express + Socket.IO + static files + security headers
-│       ├── hub.ts          connection handling: hello, presence, ping, packet guard
-│       ├── validation.ts   zod schemas + small validators
-│       ├── rateLimit.ts    token bucket
-│       ├── lan.ts          finds the right LAN IP (skips WSL/VPN adapters)
-│       └── banner.ts       startup banner + QR code
-└── client/
-    ├── index.html          canvas + HUD root
-    ├── vite.config.ts      dev server on LAN, Socket.IO proxy
-    └── src/
-        ├── main.ts             wires game + UI + connection
-        ├── game/Game.ts        renderer, scene, frame loop, F3 data
-        ├── player/
-        │   ├── input.ts        keyboard + mouse, Pointer Lock
-        │   ├── inputMapping.ts keys → MoveInput (pure, tested)
-        │   └── PlayerController.ts  movement state + first-person camera
-        ├── render/
-        │   ├── lighting.ts     hemisphere + moonlight, fog
-        │   └── mall/           MallView + build steps, MeshBuilder, materials, textures
-        ├── ui/                 start screen, HUD, F3 overlay (textContent only)
-        ├── net/connection.ts   typed Socket.IO client, hello, ping
-        └── util/               device label, ?seed= parsing
+```text
+ Browser (each player)                              Host laptop: server/
+ ─────────────────────                              ───────────────────────────────
+ ui/lobby.ts ── name, color, ready, host settings ─► Room.ts  (sockets, lobby, host,
+ ui/chat.ts  ── chat, /end, /kick ────────────────►          chat, admin, 30 Hz loop)
+ net/prediction.ts ── input batches (30/s) ───────►   │
+                                                       ▼
+ net/interpolation.ts ◄── snapshots (20/s) ──────── Game.ts  (mall, players, input
+ render/characterModel.ts, render/nameTag.ts                  queues, shared movement,
+ player/cameraRig.ts (V: first/third person)                  interest management)
 ```
 
-## 11. Tooling choices
+| File                              | Role                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/Room.ts`              | One room per server: lobby state, host election (localhost first, else first human), every socket handler, the tick loop. |
+| `server/src/Game.ts`              | One match: generated mall, players, input queues with a time budget, snapshots. No sockets: unit-tested directly.         |
+| `server/src/validation.ts`        | zod schemas for every client message.                                                                                     |
+| `server/src/admin.ts`             | Host-only commands (`/end`, `/kick`). The host check itself is in Room.ts.                                                |
+| `server/src/bots/runBots.ts`      | `npm run bots -- N`: load-test bots speaking the real protocol.                                                           |
+| `client/src/net/NetClient.ts`     | The only client file that touches Socket.IO.                                                                              |
+| `client/src/net/prediction.ts`    | Client-side prediction + reconciliation.                                                                                  |
+| `client/src/net/interpolation.ts` | Snapshot buffers for other players.                                                                                       |
+| `client/src/net/clock.ts`         | Server clock estimate.                                                                                                    |
 
-| Tool                  | Why                                                                                    | Alternatives considered                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **TypeScript 6.0**    | Strict types across client/server/shared                                               | TypeScript 7 (the new Go-based compiler) is out, but typescript-eslint doesn't support it yet                                                                |
-| **Vite 8**            | Instant dev server, hot reload, zero-config TypeScript                                 | Webpack (slower, more config), Parcel                                                                                                                        |
-| **Three.js**          | The most-used WebGL library, huge example base                                         | Babylon.js (heavier, more engine-like), raw WebGL (far too much work)                                                                                        |
-| **Socket.IO 4**       | Rooms, auto-reconnect, acknowledgements, typed events, falls back to polling if needed | Raw `ws` + binary protocol: smaller packets, but we'd rebuild rooms/reconnect ourselves. Worth revisiting only if bandwidth becomes a problem with 8 players |
-| **Express 5**         | Well known, serves static files safely (no path traversal bugs to write ourselves)     | `node:http` by hand, Fastify                                                                                                                                 |
-| **zod 4**             | Declarative runtime validation with TypeScript types derived from the schema           | Hand-written checks (verbose, easy to forget a field)                                                                                                        |
-| **tsx**               | Runs TypeScript in Node directly, with watch mode                                      | ts-node (slower, ESM quirks), `node --experimental-strip-types` (can't load our workspace TS)                                                                |
-| **esbuild**           | Bundles the server in ~10 ms                                                           | `tsc` emit (can't inline the shared TS package)                                                                                                              |
-| **Vitest 5**          | Same transform pipeline as Vite, Jest-like API, fast                                   | Jest (needs extra TS/ESM setup)                                                                                                                              |
-| **ESLint + Prettier** | Catch bugs (floating promises, `any`, innerHTML) / never argue about formatting        | Biome (fast, but no type-aware lint rules)                                                                                                                   |
-| **concurrently**      | Runs Vite and the server in one terminal on Windows too                                | Two terminals by hand                                                                                                                                        |
-| **qrcode-terminal**   | Prints the join URL as a QR code in the console                                        | `qrcode` package (bigger)                                                                                                                                    |
+Full protocol and the reasoning behind every rate: `docs/NETCODE.md`.
+
+## Phase 3: loot and inventory
+
+```text
+ shared/src/data/*.json ── parts, food, rarity, brands, loot tables (plain data)
+          │
+ shared/src/logic/items.ts      rollLoot(), partStats(), validateItemData()
+ shared/src/logic/inventory.ts  backpack: stacks, 30 kg
+ shared/src/logic/status.ts     HP, energy, buffs, eating
+ shared/src/logic/pickup.ts     canReachItem(): distance + line of sight
+          │                                   │
+          ▼                                   ▼
+ server/src/systems/loot.ts           client/src/render/worldItems.ts (instancing, beams)
+ server/src/Game.ts (rules)           client/src/ui/inventory.ts, hotbar.ts, statusHud.ts
+```
+
+| File                              | Role                                                                                   |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| `shared/src/logic/items.ts`       | Loads and checks the JSON data; rolls items (rarity first, then the item).             |
+| `shared/src/logic/status.ts`      | Pure functions for food effects and timers, shared so tests run without a server.      |
+| `server/src/systems/loot.ts`      | World items, respawn timers, dropped items; collects changes for one message per tick. |
+| `server/src/Game.ts`              | Pickup/drop/use rules, eating timers, buffs written into the predicted movement state. |
+| `client/src/render/itemModels.ts` | 44 procedural shapes, merged into one vertex-colored geometry per item type.           |
+| `client/src/render/itemIcons.ts`  | Icons rendered from the models into a render target, read back as PNG data URLs.       |
+
+Rules: the server is the only place that creates items; the client refers to them only by id.
+
+## Phase 3.1: the night-mall look
+
+`client/src/render/mallStyle.ts` turns the layout into decoration only: light pools, sign spill,
+neon trims, store floors, gondola shelves with stock, counters, food stalls, window frames and
+failing lights. `mallBuilder.ts` draws it. The server never loads it and it never adds collision.
+
+| Technique                                         | Where                         | Effect                                      |
+| ------------------------------------------------- | ----------------------------- | ------------------------------------------- |
+| Additive light-pool decals instead of real lights | `mallStyle.ts`                | ~600 "lights", 1 draw call per floor        |
+| `fadeAdditiveWithFog` shader patch                | `materials.ts`                | Glows fade in fog instead of turning bright |
+| Instanced stock with per-instance colors          | `mallBuilder.ts`              | ~18,000 boxes, 1 draw call per floor        |
+| Instanced flickering panels and pools             | `mallBuilder.ts`              | Colors uploaded only when a light changes   |
+| Seeded `decor:<seed>` stream and seeded textures  | `mallStyle.ts`, `textures.ts` | Every player sees the same details          |
+
+## Phase 4: fully random fusion
+
+```text
+ shared/src/data/fusionTables.json, affixes.json, jackpots.json
+          │
+          ▼
+ shared/src/logic/fusion.ts   fuse(parts, rng) → item     (pure, seeded, unit-tested)
+          │                    disassemble(), rerollAffixes(), powerScore(), riskText()
+          ├──────────────────────────────────┐
+          ▼                                  ▼
+ server/src/Game.ts                   client/src/ui/fusionPanel.ts (slots, stars, reel)
+   startFusion → channel → stepFusion   client/src/ui/collectionLog.ts (J, localStorage)
+   (crypto seed, roll at the end)       client/src/render/workbenchFx.ts (sparks, beam)
+```
+
+| File                                 | Role                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `shared/src/logic/fusion.ts`         | The whole fusion algorithm, no globals: the same function runs in tests and on the server. |
+| `shared/src/logic/workbench.ts`      | Distance to a workbench, shared so the [F] prompt and the server check agree.              |
+| `shared/src/mallgen/generateMall.ts` | Workbenches at fixed spots (no RNG), so older seeds stay identical.                        |
+| `server/src/Game.ts`                 | Channel timer, locked parts, cancel on damage or distance, jackpot events, food makers.    |
+| `server/src/tools/fusionSim.ts`      | `npm run fusion-sim`: the balance report.                                                  |
+
+Rules: only the server calls `fuse()` for real; the browser computes only the power stars and
+the risk text, which depend on the inputs and never on the result.
+
+## Phase 5: combat and equipment
+
+```text
+browser                                 server (30 Hz)                        browser(s)
+───────                                 ──────────────                        ──────────
+input {buttons: FIRE} ──────────────▶   stepMovement() for that step
+                                        Combat.onStep(): cooldown, heat,
+                                        energy, EMP? → ray / projectile
+                                        Combat.tick(): projectiles, puddles,
+                                        turrets, vacuums, portals, deaths,
+                                        respawns
+                                        drain() ─────────────────────────▶  fx (tracers, booms)
+                                                                            feedback (hit marker, numbers)
+                                                                            killfeed, death, gear
+snapshot ◀───── you.combat, projectiles, zones, deployables
+```
+
+- `shared/src/logic/combat.ts`: pure rules (slots, armor formula, heat, light, hit boxes, melee
+  arc, loot-bag picks), tested in `combat.test.ts`. `shared/src/data/combat.json`: how each item
+  behaves.
+- `server/src/systems/combat.ts`: the `Combat` class, owned by `Game`. It reaches back into the
+  game only through the small `CombatHost` interface (players, clock, loot, spawn picker), which
+  keeps it testable and keeps `Game.ts` readable.
+- Client: `render/characterModel.ts` (visible gear, swing, knocked-down pose, protection shimmer,
+  jet flame), `render/combatFx.ts` (tracers, explosions, projectiles, puddles, gadgets),
+  `render/viewModel.ts` (first-person weapon), `ui/combatHud.ts` (weapons, heat, gadgets, hit
+  markers, damage numbers, killfeed, death screen), `ui/inventory.ts` (equipment slots).
+- Movement got two new state fields, `thrust` and `hovering`, so hover packs are predicted by the
+  same shared code on both sides.
+
+Details: [COMBAT.md](COMBAT.md).
+
+## Phase 6: robots and AI
+
+```text
+server tick (30 Hz)
+  players' inputs → Combat (shots can hit robots)
+  Combat.tick()
+  RobotSystem.tick()
+    population check every 5 s (players × difficulty), respawn queue
+    per robot: LOD (near every tick, mid every 3rd, far every 10th)
+      senses (10/s): sight + FOV + raycast; mannequin "watched" check
+      state machine → goal → NavGrid (straight line, or A* path) → stepMovement()
+      attacks → Combat.robotHitPlayer() → same damage path as players
+  snapshot: robots within 70 m as [id, kind, x, y, z, yaw, hp, maxHp, state, pose]
+```
+
+- `shared/src/nav/navGrid.ts`: the walkable grid (1 m cells per floor, built from the collision
+  boxes), escalator links, A\* with a binary heap, smoothing, connected areas. Shared, so a client
+  debug view or tools can use it too; only the server runs it in the game.
+- `shared/src/logic/robots.ts` + `data/robots.json`: robot numbers and small pure rules (population,
+  hit boxes, view cones).
+- `server/src/systems/robots.ts`: `RobotSystem`, owned by `Game` like `Combat`. It talks to the game
+  through `RobotHost` (players, clock, world, nav, loot) and to combat through `RobotCombat`
+  (hurt a player, line of sight, effects, killfeed). `Combat` sees robots through `CombatHost.robots`.
+  Two small interfaces instead of the systems reaching into each other's internals.
+- Client: `render/robotModels.ts` (models), `render/robots.ts` (`RobotsView`: interpolation,
+  animation, health bars, boss info), effects and sounds in `combatFx.ts` and `sfx.ts`, the boss
+  bar in `ui/combatHud.ts`.
+
+Details: [ROBOTS.md](ROBOTS.md).
+
+## Planned (later phases)
+
+- Phase 7: character customization (customizer, lobby preview, saved profile, server validation).
+- Phase 8: the full mall (4 floors, basement, elevators, the warehouse and the Janitor boss) and the
+  Mall Mayhem rules (timer, scoring with robot kills, scoreboard, results).
+- Phase 9: polish (audio, particles, settings, minimap) and a performance pass.
+- Phase 10: final docs.
